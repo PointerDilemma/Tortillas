@@ -8,12 +8,12 @@ authors = [
     { name = "Leo Moser" }
 ]
 
-requires-python = ">=3.8"
+requires-python = ">=3.12"
 dependencies = ["pyyaml"]
 
 [project.optional-dependencies]
 fancy = ["enlighten"]
-dev = ["pytest", "ruff", "pre-commit"]
+dev = ["pytest", "pytest-timeout", "ruff", "pre-commit"]
 
 [project.scripts]
 tortillas = "tortillas.__main__:main"
@@ -25,10 +25,17 @@ tortillas = "tortillas.__main__:main"
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.packages.find]
+include = ["tortillas*"]
+
 [tool.pytest.ini_options]
 python_files = "check_*.py"
 python_classes = ""
+markers = ["integration: requires a built sweb image and QEMU"]
+addopts = "--strict-markers"
 
 [tool.ruff]
-select = ["E", "F", "ANN001", "ANN002", "ANN001", "ANN102", "C4", "RET", "SIM", "T"]
-extend-exclude = ["salsa.py", "example"]
+extend-exclude = ["salsa.py", "sweb"]
+
+[tool.ruff.lint]
+select = ["E", "F"]
