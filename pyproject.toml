@@ -1,7 +1,8 @@
 [project]
 name = "tortillas"
-version = "0.2.0"
-description = "A test runner for SWEB Educational OS (IAIK/sweb)"
+version = "1.0.0"
+description = "A test runner for SWEB Educational OS (ISEC/sweb)"
+readme = "README.md"
 
 authors = [
     { name = "Maximilian Seidler" },
@@ -9,11 +10,22 @@ authors = [
 ]
 
 requires-python = ">=3.12"
-dependencies = ["pyyaml"]
+dependencies = [
+    "pyyaml",
+    "types-pyyaml",
+]
 
 [project.optional-dependencies]
 fancy = ["enlighten"]
-dev = ["pytest", "pytest-timeout", "ruff", "pre-commit"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-timeout",
+    "ruff",
+    "pre-commit",
+    "mypy",
+]
 
 [project.scripts]
 tortillas = "tortillas.__main__:main"
@@ -28,14 +40,41 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["tortillas*"]
 
-[tool.pytest.ini_options]
-python_files = "check_*.py"
-python_classes = ""
-markers = ["integration: requires a built sweb image and QEMU"]
-addopts = "--strict-markers"
+[tool.uv]
+exclude-newer = "7 days"
 
 [tool.ruff]
 extend-exclude = ["salsa.py", "sweb"]
 
 [tool.ruff.lint]
-select = ["E", "F"]
+select = ["E", "W", "F", "I", "B", "ASYNC"]
+
+[tool.mypy]
+strict = true
+mypy_path = "."
+explicit_package_bases = true
+namespace_packages = true
+disallow_any_explicit = true
+enable_error_code = [
+  "deprecated",
+  "exhaustive-match",
+  "explicit-override",
+  "ignore-without-code",
+  "mutable-override",
+  "possibly-undefined",
+  "unimported-reveal",
+  "unused-awaitable",
+]
+
+[[tool.mypy.overrides]]
+module = ["enlighten"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+timeout = 30
+python_files = "check_*.py"
+python_classes = ""
+markers = ["integration: requires a built sweb image and QEMU"]
+addopts = "--strict-markers"
+testpaths = ["tests"]
+filterwarnings = ["error"]
