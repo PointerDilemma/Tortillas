@@ -1,18 +1,18 @@
 """Parse arguments, make a qemu snapshot of SWEB and run applicable tests."""
 
 from __future__ import annotations
-from pathlib import Path
 
 import argparse
 import logging
 import sys
+from pathlib import Path
 
-from .utils import get_logger
 from .constants import SWEB_BUILD_DIR, TEST_RUN_DIR
-from .test_specification import get_test_specs, filter_test_specs
-from .test_runner import TestRunner
-from .tortillas_config import TortillasConfig
 from .progress_bar import ProgressBar
+from .test_runner import TestRunner
+from .test_specification import filter_test_specs, get_test_specs
+from .tortillas_config import TortillasConfig
+from .utils import get_logger
 
 
 def _build_sweb(src_directory: Path, setup: bool, architecture: str):

@@ -1,9 +1,10 @@
 from pathlib import Path
+
+from tortillas.log_analyzer import LogAnalyzer, TestStatus
 from tortillas.log_parser import LogParser
+from tortillas.qemu_interface import InterruptWatchdog
 from tortillas.test_specification import TestSpec
 from tortillas.tortillas_config import AnalyzeConfigEntry
-from tortillas.log_analyzer import LogAnalyzer, TestStatus
-from tortillas.qemu_interface import InterruptWatchdog
 
 LOG_FILE_PATH = Path("./tests/assets/out_log.txt")
 TEST_SPEC_PATH = Path("./tests/assets/test_spec.txt")

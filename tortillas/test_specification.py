@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import sys
 import dataclasses
-import yaml
+import sys
 from pathlib import Path
 
-from .utils import get_logger
+import yaml
+
 from .constants import TEST_FOLDER_PATH
+from .utils import get_logger
 
 
 def get_test_specs(sweb_src_folder: Path, test_glob: str) -> list[TestSpec]:

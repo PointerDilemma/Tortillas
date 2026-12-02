@@ -1,14 +1,15 @@
 """This module handles tortillas configuration."""
 
 from __future__ import annotations
-from pathlib import Path
 
+import dataclasses
 import re
 import sys
-import dataclasses
-import yaml
 from logging import Logger
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 from .utils import get_logger
 

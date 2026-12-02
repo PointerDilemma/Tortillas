@@ -1,6 +1,7 @@
 """This module provides a class to visually keep track of testing progress."""
 
 from __future__ import annotations
+
 from enum import Enum
 
 from .utils import get_logger

@@ -1,14 +1,14 @@
 """This modules is used to analyze log data, that was parsed by LogParser."""
 
 from __future__ import annotations
-from enum import Enum
 
 import dataclasses
+from enum import Enum
 
 from .constants import TORTILLAS_EXPECT_PREFIX
-from .tortillas_config import AnalyzeConfigEntry
-from .test_specification import TestSpec
 from .qemu_interface import InterruptWatchdog
+from .test_specification import TestSpec
+from .tortillas_config import AnalyzeConfigEntry
 
 
 class TestStatus(Enum):
@@ -143,8 +143,9 @@ class LogAnalyzer:
             )
 
             # fixme: this is flawed, why is this here?
-            #  when tortillas gets no logs and and aborts, it can't detect incorrect or missing exit codes
-            #  as a result, every test with incorrect exit codes passes
+            # when tortillas gets no logs and and aborts,
+            # it can't detect incorrect or missing exit codes as a result,
+            # every test with incorrect exit codes passes
             # if not logs:
             #     continue
 

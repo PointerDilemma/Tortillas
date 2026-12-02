@@ -4,16 +4,16 @@ qemu process.
 """
 
 from __future__ import annotations
-from types import TracebackType
-from typing import TextIO, Type
-from pathlib import Path
 
 import os
-import time
 import shlex
 import subprocess
-from logging import Logger
+import time
 from enum import Enum
+from logging import Logger
+from pathlib import Path
+from types import TracebackType
+from typing import TextIO, Type
 
 from .utils import get_logger
 

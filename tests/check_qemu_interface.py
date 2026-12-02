@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tortillas.qemu_interface import QemuInterface, InterruptWatchdog
+from tortillas.qemu_interface import InterruptWatchdog, QemuInterface
 
 pytestmark = pytest.mark.integration
 

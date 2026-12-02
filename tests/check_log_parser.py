@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from tortillas.log_parser import LogParser
 from tortillas.tortillas_config import AnalyzeConfigEntry
 
