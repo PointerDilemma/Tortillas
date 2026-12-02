@@ -243,10 +243,7 @@ class InterruptWatchdog:
         """
         max_iterations = int(timeout / self.sleep_time)
 
-        iterations_file_unchanged = 0
-
         for _ in range(max_iterations):
-            previous_position = self.file_pos
             time.sleep(self.sleep_time)
 
             with self.interrupt_logfile.open("r") as logfile:
@@ -256,15 +253,6 @@ class InterruptWatchdog:
                 if interrupt:
                     return self.Status.OK
                 self.file_pos = logfile.tell()
-
-            if self.file_pos == previous_position:
-                if iterations_file_unchanged > 10:
-                    self.logger.error("Interrupts stopped... Panic?")
-                    return self.Status.STOPPED
-
-                iterations_file_unchanged += 1
-            else:
-                iterations_file_unchanged = 0
 
         self.logger.error(f"Timeout! {int_num}: {int_regs}")
 
