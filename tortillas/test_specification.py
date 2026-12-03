@@ -102,12 +102,16 @@ class TestSpec:
                 sys.exit(1)
 
             if field.name == "tags":
-                self.tags = [str(tag) for tag in config.pop("tags")]
+                tags = config.pop("tags")
+                if not isinstance(tags, list):
+                    self.logger.error('Expected option "tags" to be a list')
+                    sys.exit(1)
+                self.tags = [str(tag) for tag in tags]
             else:
                 setattr(self, field.name, config[field.name])
 
     @staticmethod
-    def _parse_yaml_config_header(test_src_path: Path) -> dict:
+    def _parse_yaml_config_header(test_src_path: Path) -> dict[str, object]:
         """:raises: NoTestSpecFound: no valid yaml header was found"""
         test_config_raw = ""
         with test_src_path.open("r") as test_src_file:
@@ -122,4 +126,9 @@ class TestSpec:
                     break
                 test_config_raw += line
 
-            return yaml.safe_load(test_config_raw)
+            config = yaml.safe_load(test_config_raw)
+
+            if not isinstance(config, dict):
+                raise NoTestSpecFound
+
+            return {str(key): value for key, value in config.items()}

@@ -8,7 +8,7 @@ import threading
 import time
 from itertools import zip_longest
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable, override
 
 from .constants import INT_SYSCALL, QEMU_VMSTATE_TAG, SWEB_BUILD_DIR, TEST_RUN_DIR
 from .log_analyzer import LogAnalyzer, TestResult, TestStatus
@@ -38,7 +38,7 @@ class TestRun:
         tmp_dir_name = repr(self).lower().replace(" ", "-")
         self.tmp_dir = TEST_RUN_DIR / tmp_dir_name
 
-    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status):
+    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status) -> None:
         """
         Call this to parse and analyze the logfile of this test run.
         """
@@ -51,18 +51,20 @@ class TestRun:
         self.logger.info("Analyzing test result")
         self.result = analyzer.analyze(parser.parse(), ir_watchdog_status)
 
-    def reset(self):
+    def reset(self) -> None:
         """
         This resets the TestResult, in order for the TestRun, to be ran again.
         """
         self.result = TestResult(TestStatus.NOT_RUN)
 
-    def __eq__(self, other: Any) -> bool:
+    @override
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, TestRun):
             return self.name == other.name
         return NotImplemented
 
-    def __repr__(self):
+    @override
+    def __repr__(self) -> str:
         ret = self.name
         if self.run_number:
             ret += f" Run {self.run_number}"
@@ -110,7 +112,7 @@ class TestRunner:
             self.logger.info(f"- {repr(test)}")
         self.logger.info("")
 
-    def start(self):
+    def start(self) -> None:
         """Start test execution."""
         test_queue = list(self.test_runs[::-1])
         running_tests: dict[str, threading.Thread] = {}
@@ -119,7 +121,7 @@ class TestRunner:
         self.progress_bar.create_counters(len(self.test_runs))
         counters = self.progress_bar.Counter
 
-        def thread_callback(test_run: TestRun):
+        def thread_callback(test_run: TestRun) -> None:
             """
             Removes `test_run` from `running_tests`,
             updates the progress bar and handles retry.
@@ -150,7 +152,7 @@ class TestRunner:
 
                 self.progress_bar.update_counter(counter, from_counter=counters.RUNNING)
 
-        def run_test(test_queue: list[TestRun]):
+        def run_test(test_queue: list[TestRun]) -> None:
             """
             Run a single test in a dedicated thread,
             by popping a test run from `test_queue` and passing it to `_run`.
@@ -203,7 +205,7 @@ class TestRunner:
             for test_run in self.test_runs
         )
 
-    def create_snapshot(self):
+    def create_snapshot(self) -> None:
         """
         Create a Redirect-on-Write snapshot, of the original qcow2 image and
         use `savevm`, to snapshot the vm state.
@@ -291,7 +293,7 @@ class TestRunner:
         return summary
 
 
-def _create_snapshot(architecture: str, label: str, config: TortillasConfig):
+def _create_snapshot(architecture: str, label: str, config: TortillasConfig) -> None:
     log = get_logger("Create snapshot", prefix=True)
 
     log.info("Booting SWEB")
@@ -362,7 +364,7 @@ def _run(
     architecture: str,
     config: TortillasConfig,
     callback: Callable[["TestRun"], None] | None = None,
-):
+) -> None:
     log = test.logger
 
     return_reg = "RAX"
@@ -425,7 +427,7 @@ def _run(
         callback(test)
 
 
-def _clean_tmp_dir(tmp_dir: Path):
+def _clean_tmp_dir(tmp_dir: Path) -> None:
     if tmp_dir.is_dir():
         subprocess.run(f"rm {tmp_dir}/*", shell=True)
     else:

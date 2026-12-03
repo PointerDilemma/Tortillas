@@ -31,13 +31,13 @@ class TestResult:
     errors: list[str] = dataclasses.field(default_factory=list)
     retry: bool = False
 
-    def _set_status(self, status: TestStatus | None):
+    def _set_status(self, status: TestStatus | None) -> None:
         if not status:
             return
 
         self.status = status
 
-    def add_errors(self, errors: list[str], status: TestStatus | None = None):
+    def add_errors(self, errors: list[str], status: TestStatus | None = None) -> None:
         """Handle config mode `add_as_error`, set `status`, if supplied."""
         if not errors:
             return
@@ -47,7 +47,9 @@ class TestResult:
 
         self._set_status(status)
 
-    def check_expect_stdout(self, logs: list[str], status: TestStatus | None = None):
+    def check_expect_stdout(
+        self, logs: list[str], status: TestStatus | None = None
+    ) -> None:
         """Handle config mode `expect_stdout`, set `status`, if supplied."""
         missing_output = False
 
@@ -74,7 +76,7 @@ class TestResult:
         exit_codes: list[str],
         expect_exit_codes: list[int],
         status: TestStatus | None = None,
-    ):
+    ) -> None:
         """Handle config mode \'exit_codes\', set `status`, if supplied"""
         if self.status == TestStatus.PANIC:
             return

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from .utils import get_logger
+
+if TYPE_CHECKING:
+    import enlighten
 
 
 class ProgressBar:
@@ -26,6 +30,10 @@ class ProgressBar:
 
     def __init__(self, no_progress_bar: bool = False):
         self.no_bar = no_progress_bar
+        self.progress_manager: enlighten.Manager
+        self.justify_center: enlighten.Justify
+        self.status_bar: enlighten.StatusBar
+        self.counters: dict[ProgressBar.Counter, enlighten.Counter] = {}
         if no_progress_bar:
             return
 
@@ -41,23 +49,22 @@ class ProgressBar:
 
         self.progress_manager = enlighten.get_manager()
         self.justify_center = enlighten.Justify.CENTER
-        self.counters = {}
         self.create_main_status_bar()
 
-    def __del__(self):
+    def __del__(self) -> None:
         if self.no_bar:
             return
 
         self.progress_manager.stop()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """This function will redraw counters and update the elapsed time."""
         if self.no_bar:
             return
 
         self.status_bar.refresh()
 
-    def create_main_status_bar(self):
+    def create_main_status_bar(self) -> None:
         """Initialize the main status bar."""
         if self.no_bar:
             return
@@ -71,14 +78,14 @@ class ProgressBar:
             min_delta=1,
         )
 
-    def update_main_status(self, status: str):
+    def update_main_status(self, status: str) -> None:
         """Update the status bar with a new status, specified by `status`."""
         if self.no_bar:
             return
 
         self.status_bar.update(status=status, force=True)
 
-    def create_counters(self, total: int):
+    def create_counters(self, total: int) -> None:
         """
         Initialize counters. `total` should be the number of test runs, that
         will be executed.
@@ -122,7 +129,7 @@ class ProgressBar:
         counter: ProgressBar.Counter,
         from_counter: ProgressBar.Counter | None = None,
         incr: int = 1,
-    ):
+    ) -> None:
         """
         Update a counter by `incr`. If `from_counter` is specified,
         `incr` will additionally be subtracted from `from_counter`.

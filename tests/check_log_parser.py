@@ -6,7 +6,7 @@ from tortillas.tortillas_config import AnalyzeConfigEntry
 LOG_FILE_PATH = Path("./tests/assets/out_log.txt")
 
 
-def test_log_splitting():
+def test_log_splitting() -> None:
     config_entry = AnalyzeConfigEntry(
         name="test", scope="SYSCALL", pattern=r"(.*)", mode=""
     )
@@ -21,7 +21,7 @@ def test_log_splitting():
     )
 
 
-def test_parsing_int_splitting():
+def test_parsing_int_splitting() -> None:
     config_entry = AnalyzeConfigEntry(
         name="test", scope="SYSCALL", pattern=r"exit_code: (\d+)", mode=""
     )
@@ -34,7 +34,7 @@ def test_parsing_int_splitting():
     assert "1237619379" in log_data[config_entry.name]
 
 
-def test_multiple_config_entries():
+def test_multiple_config_entries() -> None:
     config = [
         AnalyzeConfigEntry(name="a", scope="SYSCALL", pattern="(.*)", mode=""),
         AnalyzeConfigEntry(name="b", scope="THREAD", pattern="(kill: (.*))", mode=""),

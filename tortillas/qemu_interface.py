@@ -44,7 +44,7 @@ class QemuInterface:
         self.interrupts = interrupts
 
         self.interrupt_watchdog: InterruptWatchdog
-        self.process: subprocess.Popen
+        self.process: subprocess.Popen[bytes]
         self.input: TextIO
 
     @property
@@ -62,7 +62,7 @@ class QemuInterface:
         """Interrupt log file path."""
         return self.tmp_dir / "int.log"
 
-    def __enter__(self):
+    def __enter__(self) -> QemuInterface:
         self.logger.debug("Creating pipes for qemu IO")
 
         # subprocess.run(['mkfifo', '-m', 'a=rw', f'{self.fifos}.in'],
@@ -89,7 +89,7 @@ class QemuInterface:
         exc_type: Type[BaseException] | None,
         exc_value: BaseException | None,
         traceback: TracebackType | None,
-    ):
+    ) -> None:
         if self.interrupts:
             self.interrupt_watchdog.stop()
 
@@ -109,7 +109,7 @@ class QemuInterface:
                 "Error while running tests", exc_info=(exc_type, exc_value, traceback)
             )
 
-    def _popen_qemu(self) -> subprocess.Popen:
+    def _popen_qemu(self) -> subprocess.Popen[bytes]:
         if self.arch in ("x86_64", "x86/64"):
             cmd = (
                 f"qemu-system-x86_64 -m 8M -cpu qemu64 "
@@ -152,7 +152,7 @@ class QemuInterface:
             return False
         return True
 
-    def monitor_command(self, command: str):
+    def monitor_command(self, command: str) -> None:
         """
         Send a qemu monitor command.
         See https://www.qemu.org/docs/master/system/monitor.html
@@ -168,7 +168,7 @@ class QemuInterface:
                 f"Actually send: {written_n}"
             )
 
-    def sweb_input(self, string: str):
+    def sweb_input(self, string: str) -> None:
         """Input to sweb via qemu sendkey."""
         keymap = {
             "\n": "kp_enter",
@@ -219,23 +219,23 @@ class InterruptWatchdog:
         self.sleep_time = 0.5
         self.file_pos = 0
 
-    def start(self):
+    def start(self) -> None:
         """Start logging interrupts."""
         self.clean()
         self.qemu_interface.monitor_command("log int\n")
 
-    def clean(self):
+    def clean(self) -> None:
         """Clear/Touch the interrupt logfile."""
         with self.interrupt_logfile.open("w"):
             pass  # touch int.log
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop logging interrupts and remove the logfile."""
         self.qemu_interface.monitor_command("log none\n")
         os.remove(self.interrupt_logfile)
 
     def wait_until(
-        self, int_num: int, int_regs: dict[str, int], timeout: int
+        self, int_num: int, int_regs: dict[str, int], timeout: float
     ) -> Status:
         """
         Loop until we find an interrupt, that matches `int_num` and `int_regs`.

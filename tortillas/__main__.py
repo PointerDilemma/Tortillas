@@ -15,7 +15,7 @@ from .tortillas_config import TortillasConfig
 from .utils import get_logger
 
 
-def _build_sweb(src_directory: Path, setup: bool, architecture: str):
+def _build_sweb(src_directory: Path, setup: bool, architecture: str) -> None:
     import os
 
     if setup:
@@ -32,7 +32,7 @@ def _build_sweb(src_directory: Path, setup: bool, architecture: str):
     print()
 
 
-def main():
+def main() -> None:
     """Tortillas main"""
     log = get_logger("global")
 

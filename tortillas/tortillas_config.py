@@ -7,7 +7,6 @@ import re
 import sys
 from logging import Logger
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -28,13 +27,13 @@ class AnalyzeConfigEntry:
 
     set_status: str = dataclasses.field(default_factory=str)
 
-    compiled_pattern: re.Pattern | None = None
+    compiled_pattern: re.Pattern[str] | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Use `re.compile`, to compile the `self.pattern`."""
         self.compiled_pattern = re.compile(self.pattern, re.DOTALL)
 
-    def get_compiled_pattern(self) -> re.Pattern:
+    def get_compiled_pattern(self) -> re.Pattern[str]:
         assert self.compiled_pattern
         return self.compiled_pattern
 
@@ -76,13 +75,27 @@ class TortillasConfig:
                 sys.exit(1)
 
             elif field.name == "analyze":
-                self.analyze = [AnalyzeConfigEntry(**c) for c in config.pop("analyze")]
+                analyze_entries = config.pop("analyze")
+                if not isinstance(analyze_entries, list):
+                    logger.error('Expected option "analyze" to be a list')
+                    sys.exit(1)
+                self.analyze = [
+                    AnalyzeConfigEntry(
+                        name=str(entry["name"]),
+                        scope=str(entry["scope"]),
+                        pattern=str(entry["pattern"]),
+                        mode=str(entry["mode"]),
+                        set_status=str(entry.get("set_status", "")),
+                    )
+                    for entry in analyze_entries
+                    if isinstance(entry, dict)
+                ]
             else:
                 logger.debug(f"{field.name}: {config[field.name]}")
                 setattr(self, field.name, config[field.name])
 
 
-def _load_tortillas_config(config_file_path: Path, logger: Logger) -> Any:
+def _load_tortillas_config(config_file_path: Path, logger: Logger) -> dict[str, object]:
     with config_file_path.open("r") as yaml_config_file:
         config_raw = yaml_config_file.read()
 
@@ -92,4 +105,8 @@ def _load_tortillas_config(config_file_path: Path, logger: Logger) -> Any:
             logger.error(exc)
             sys.exit(1)
 
-    return config
+    if not isinstance(config, dict):
+        logger.error("Expected the config file to contain a mapping")
+        sys.exit(1)
+
+    return {str(key): value for key, value in config.items()}
