@@ -1,12 +1,17 @@
 import subprocess
 from pathlib import Path
-from tortillas.qemu_interface import QemuInterface, InterruptWatchdog
+
+import pytest
+
+from tortillas.qemu_interface import InterruptWatchdog, QemuInterface
+
+pytestmark = pytest.mark.integration
 
 IMAGE_PATH = Path("/tmp/sweb/SWEB.qcow2")
 TEST_RUN_DIR = Path("/tmp/sweb/test")
 
 
-def _setup():
+def _setup() -> None:
     assert IMAGE_PATH.exists()
     if not TEST_RUN_DIR.is_dir():
         TEST_RUN_DIR.mkdir()
@@ -14,7 +19,7 @@ def _setup():
         subprocess.run(f"rm {TEST_RUN_DIR}/*", shell=True)
 
 
-def test_waiting_for_bootup():
+def test_waiting_for_bootup() -> None:
     _setup()
 
     with QemuInterface(
@@ -30,7 +35,7 @@ def test_waiting_for_bootup():
         )
 
 
-def test_timeout():
+def test_timeout() -> None:
     _setup()
 
     with QemuInterface(
@@ -43,7 +48,7 @@ def test_timeout():
         assert res == InterruptWatchdog.Status.TIMEOUT
 
 
-def test_run_mult():
+def test_run_mult() -> None:
     _setup()
 
     with QemuInterface(

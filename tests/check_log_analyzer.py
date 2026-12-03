@@ -1,25 +1,26 @@
 from pathlib import Path
+
+from tortillas.log_analyzer import LogAnalyzer, TestStatus
 from tortillas.log_parser import LogParser
+from tortillas.qemu_interface import InterruptWatchdog
 from tortillas.test_specification import TestSpec
 from tortillas.tortillas_config import AnalyzeConfigEntry
-from tortillas.log_analyzer import LogAnalyzer, TestStatus
-from tortillas.qemu_interface import InterruptWatchdog
 
 LOG_FILE_PATH = Path("./tests/assets/out_log.txt")
 TEST_SPEC_PATH = Path("./tests/assets/test_spec.txt")
 
 
-def _get_log_data(config_entry: AnalyzeConfigEntry):
+def _get_log_data(config_entry: AnalyzeConfigEntry) -> dict[str, list[str]]:
     log_parser = LogParser(log_file_path=LOG_FILE_PATH, config=[config_entry])
 
     return log_parser.parse()
 
 
-def _get_test_spec():
+def _get_test_spec() -> TestSpec:
     return TestSpec("pytest", TEST_SPEC_PATH)
 
 
-def test_analyze_add_as_error():
+def test_analyze_add_as_error() -> None:
     config_entry = AnalyzeConfigEntry(
         name="test",
         scope="SYSCALL",
@@ -38,7 +39,7 @@ def test_analyze_add_as_error():
     assert result.status == TestStatus.PANIC
 
 
-def test_analyze_exit_codes():
+def test_analyze_exit_codes() -> None:
     log_data = {"test": ["1", "2", "3", "4"]}
 
     config_entry = AnalyzeConfigEntry(
@@ -57,7 +58,7 @@ def test_analyze_exit_codes():
     assert result.status == TestStatus.FAILED
 
 
-def test_expect_stdout():
+def test_expect_stdout() -> None:
     log_data = {"test": ["TORTILLAS EXPECT: A", "A", "TORTILLAS EXPECT: B"]}
 
     config_entry = AnalyzeConfigEntry(

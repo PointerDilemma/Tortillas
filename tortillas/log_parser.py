@@ -1,12 +1,12 @@
 """This module is used to parse SWEB logs."""
 
 from __future__ import annotations
-from pathlib import Path
 
 import re
+from pathlib import Path
 
-from .utils import escape_ansi
 from .tortillas_config import AnalyzeConfigEntry
+from .utils import escape_ansi
 
 
 class LogParser:
