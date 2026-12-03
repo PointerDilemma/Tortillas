@@ -25,11 +25,12 @@ concurrency:
 env:
   TORTILLAS_BUILD_DIR: ${{ github.workspace }}/sweb-build
   SWEB_REF: ${{ github.event.inputs.sweb_ref || 'main' }}
+  CMAKE_BUILD_PARALLEL_LEVEL: "2"
 
 jobs:
   sweb:
     name: sweb smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout Tortillas

@@ -9,6 +9,10 @@ class _FakeQemu:
     def __init__(self, int_log_file: Path) -> None:
         self.logger = logging.getLogger("test interrupt watchdog")
         self.int_log_file = int_log_file
+        self.alive = True
+
+    def is_alive(self) -> bool:
+        return self.alive
 
 
 def _watchdog(tmp_path: Path) -> InterruptWatchdog:
@@ -25,6 +29,15 @@ def test_silent_interrupt_log_times_out(tmp_path: Path) -> None:
     status = watchdog.wait_until(int_num=80, int_regs={"RAX": 1337}, timeout=0.2)
 
     assert status == InterruptWatchdog.Status.TIMEOUT
+
+
+def test_dead_qemu_stops_waiting(tmp_path: Path) -> None:
+    watchdog = _watchdog(tmp_path)
+    cast(_FakeQemu, watchdog.qemu_interface).alive = False
+
+    status = watchdog.wait_until(int_num=80, int_regs={"RAX": 1337}, timeout=0.2)
+
+    assert status == InterruptWatchdog.Status.STOPPED
 
 
 def test_matching_interrupt_is_found(tmp_path: Path) -> None:

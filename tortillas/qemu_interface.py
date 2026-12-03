@@ -100,6 +100,8 @@ class QemuInterface:
         self.input.close()
 
         self.process.wait()
+        if self.process.stdout:
+            self.process.stdout.close()
 
         os.remove(f"{self.fifos}.in")
         os.remove(f"{self.fifos}.out")
@@ -112,8 +114,8 @@ class QemuInterface:
     def _popen_qemu(self) -> subprocess.Popen[bytes]:
         if self.arch in ("x86_64", "x86/64"):
             cmd = (
-                f"qemu-system-x86_64 -m 8M -cpu qemu64 "
-                f"-drive file={self.qcow2_path},index=0,media=disk "
+                f"qemu-system-x86_64 -m 8M -cpu qemu64 -accel tcg -no-reboot "
+                f"-drive file={self.qcow2_path},index=0,media=disk,format=qcow2 "
                 f"-debugcon file:{self.log_file} "
                 f"-monitor pipe:{self.fifos} "
                 f"-D {self.int_log_file} "
@@ -122,8 +124,8 @@ class QemuInterface:
 
         elif self.arch in ("x86_32", "x86/32"):
             cmd = (
-                f"qemu-system-i386 -m 8M -cpu qemu32 "
-                f"-drive file={self.qcow2_path},index=0,media=disk "
+                f"qemu-system-i386 -m 8M -cpu qemu32 -accel tcg -no-reboot "
+                f"-drive file={self.qcow2_path},index=0,media=disk,format=qcow2 "
                 f"-debugcon file:{self.log_file} "
                 f"-monitor pipe:{self.fifos} "
                 f"-D {self.int_log_file} "
@@ -147,7 +149,7 @@ class QemuInterface:
 
     def is_alive(self) -> bool:
         """Return, whether the qemu process is running."""
-        if not self.input or self.process.poll():
+        if not self.input or self.process.poll() is not None:
             self.logger.error("Qemu_process not alive any more!")
             return False
         return True
@@ -157,8 +159,15 @@ class QemuInterface:
         Send a qemu monitor command.
         See https://www.qemu.org/docs/master/system/monitor.html
         """
-        written_n = self.input.write(command)
-        self.input.flush()
+        if not self.is_alive():
+            return
+
+        try:
+            written_n = self.input.write(command)
+            self.input.flush()
+        except BrokenPipeError:
+            self.logger.error("Qemu process stopped while sending a monitor command")
+            return
         # I ran into some problems without this sleep...
         # Sometimes got "tesT-pthread.." instead of "test_pthread"
         time.sleep(0.2)
@@ -253,6 +262,9 @@ class InterruptWatchdog:
                 if interrupt:
                     return self.Status.OK
                 self.file_pos = logfile.tell()
+
+            if not self.qemu_interface.is_alive():
+                return self.Status.STOPPED
 
         self.logger.error(f"Timeout! {int_num}: {int_regs}")
 
