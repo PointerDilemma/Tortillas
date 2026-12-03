@@ -556,7 +556,6 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
-    { name = "types-pyyaml" },
 ]
 
 [package.optional-dependencies]
@@ -571,13 +570,13 @@ dev = [
     { name = "pytest" },
     { name = "pytest-timeout" },
     { name = "ruff" },
+    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "enlighten", marker = "extra == 'fancy'" },
     { name = "pyyaml" },
-    { name = "types-pyyaml" },
 ]
 provides-extras = ["fancy"]
 
@@ -588,6 +587,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-timeout" },
     { name = "ruff" },
+    { name = "types-pyyaml" },
 ]
 
 [[package]]

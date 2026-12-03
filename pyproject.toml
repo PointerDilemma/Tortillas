@@ -12,7 +12,6 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "pyyaml",
-    "types-pyyaml",
 ]
 
 [project.optional-dependencies]
@@ -20,18 +19,19 @@ fancy = ["enlighten"]
 
 [dependency-groups]
 dev = [
+    "mypy",
+    "pre-commit",
     "pytest",
     "pytest-timeout",
     "ruff",
-    "pre-commit",
-    "mypy",
+    "types-pyyaml",
 ]
 
 [project.scripts]
 tortillas = "tortillas.__main__:main"
 
 [project.urls]
-"Source" = "https://github.com/PaideiaDilemma/Tortillas"
+Source = "https://github.com/PaideiaDilemma/Tortillas"
 
 [build-system]
 requires = ["setuptools"]
@@ -51,6 +51,8 @@ select = ["E", "W", "F", "I", "B", "ASYNC"]
 
 [tool.mypy]
 strict = true
+warn_unused_configs = true
+files = ["tortillas", "tests"]
 mypy_path = "."
 explicit_package_bases = true
 namespace_packages = true
