@@ -48,7 +48,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
         with:
-          enable-cache: true
+          enable-cache: ${{ !env.ACT }}
 
       - name: Install dependencies
         run: uv sync --locked
@@ -99,7 +99,7 @@ jobs:
           fi
 
       - name: Upload logs
-        if: always()
+        if: always() && !env.ACT
         uses: actions/upload-artifact@v7
         with:
           name: sweb-logs
