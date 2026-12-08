@@ -26,7 +26,7 @@ def test_waiting_for_bootup() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1337}, timeout=10
+            int_num=0x80, int_regs={"RAX": 1337}, timeout=10
         )
 
         assert res not in (
@@ -42,7 +42,7 @@ def test_timeout() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 11111}, timeout=10
+            int_num=0x80, int_regs={"RAX": 11111}, timeout=10
         )
 
         assert res == InterruptWatchdog.Status.TIMEOUT
@@ -55,7 +55,7 @@ def test_run_mult() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1337}, timeout=10
+            int_num=0x80, int_regs={"RAX": 1337}, timeout=10
         )
 
         assert res not in (
@@ -66,7 +66,7 @@ def test_run_mult() -> None:
         qemu.sweb_input("mult.sweb\n")
 
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1338}, timeout=20
+            int_num=0x80, int_regs={"RAX": 1338}, timeout=20
         )
 
         assert res not in (
