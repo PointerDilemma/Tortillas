@@ -2,8 +2,8 @@
 
 # :flatbread: Tortillas - _A test runner for [ISEC/sweb](https://github.com/isec-tugraz/sweb)_ :flatbread:
 
-![Demo](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/demo_ci.yml/badge.svg)
-![Internal tests](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/internal_tests_ci.yml/badge.svg)
+![CI](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/ci.yml/badge.svg)
+![Integration](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/integration.yml/badge.svg)
 
 </div>
 
@@ -24,7 +24,7 @@ It takes your test cases and runs them in individual Qemu instances, while loggi
 
 ## Dependencies
 
-- python >= 3.8
+- python >= 3.12
 - pyyaml
 - [enligthen](https://github.com/Rockhopper-Technologies/enlighten) _(Optional)_ for a progress bar
 
@@ -32,21 +32,21 @@ It takes your test cases and runs them in individual Qemu instances, while loggi
 
 ![](.assets/demo.gif)
 
-In this animation, Tortillas runs tests from the example. \
+In this animation, Tortillas runs tests from a real sweb. \
 Note: After it ran, [grip](https://github.com/joeyespo/grip) was used to display tortillas_summary.md
-
-### Example repo
-
-The example submodule in this repository points to [tortillas-sweb](https://github.com/PaideiaDilemma/tortillas-sweb). \
-Notable branches in this repo:
-
-- `main` contains a minimal example
-- `panic` demonstrates different test failures
 
 ### CI
 
-The [demo workflow](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/demo_ci.yml?query=branch%3Amain) in this repository runs tortillas on the example repo.
+Two GitHub Actions workflows run on pushes to `main` and pull requests:
+
+- [`ci.yml`](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/ci.yml?query=branch%3Amain)
+- [`integration.yml`](https://github.com/PaideiaDilemma/Tortillas/actions/workflows/integration.yml?query=branch%3Amain) builds the latest [`isec-tugraz/sweb`](https://github.com/isec-tugraz/sweb) commit and runs a smoke test through Tortillas.
+
+A small git patch adds the two Tortillas syscalls, the shell hooks, and the smoke test to sweb.
+
 _(Github requires you to be logged in to see the workflow output)_.
+
+The workflows can also be run locally with [`act`](https://github.com/nektos/act).
 
 ## Installation
 
@@ -204,7 +204,7 @@ This might be the best solution, but has the caveats of _you needing a server_ a
 
 #### 2. Set up a [repository mirror](https://docs.gitlab.com/ee/user/project/repository/mirror/)
 It is possible to mirror your gitlab sweb repo to github,
-where you can run a workflow with Github Actions, similar to [the one from tortillas-sweb](https://github.com/PaideiaDilemma/tortillas-sweb/blob/main/.github/workflows/sweb-ci.yml).
+where you can run a workflow with Github Actions, similar to [`integration.yml`](.github/workflows/integration.yml) in this repository.
 Make sure you use a __private repo__ though.
 
 Of course, this way, your pipeline will not be visible within gitlab.
@@ -241,9 +241,9 @@ tortillas --glob test*          # Run all tests, that match 'userspace/tests/tes
 
 ## Tortillas config
 
-The `tortillas-config.yml` file configures tortillas to fit your sweb.
+The `tortillas_config.yml` file configures tortillas to fit your sweb.
 
-Per default it is expected to be at `<path_to_your_sweb_repo>/tortillas-config.yml`.\
+Per default it is expected to be at `<path_to_your_sweb_repo>/tortillas_config.yml`.\
 You can specify the config path with `tortillas -C <path_to_tortillas_config>`
 
 ### Configure log handling _(You might need this)_
@@ -351,8 +351,7 @@ The pattern for the config entry for `exit_codes` has to be changed as well:
 
   </details>
 
-
-### Supported fields in `tortillas-config.yml`:
+### Supported fields in `tortillas_config.yml`:
 
 - `threads: int` - Number of tests to run in parallel
 - `bootup_timeout_secs: int` - Seconds until bootup timeout
@@ -469,6 +468,19 @@ When you switch your shell to `fork+exec` and you do not have `waitpid` to block
 - Implement a mode in tortillas, that keeps a count of running processes by counting `fork` and `sc_exit` syscalls and determine
   test completion that way.
 - Add a test specification option to wait additional time after the shell signaled test completion.
+
+## Development
+
+```sh
+uv sync --extra dev
+uv run pre-commit install --install-hooks
+uv run pytest -m "not integration"   # unit tests, no QEMU/SWEB required
+uv run pytest -m integration         # needs a built sweb in TORTILLAS_BUILD_DIR
+act -j test                          # run the fast CI job locally
+act                                  # runs every workflow locally
+```
+
+`TORTILLAS_BUILD_DIR` defaults to `/tmp/sweb`.
 
 ## Contribute
 

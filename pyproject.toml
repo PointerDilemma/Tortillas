@@ -1,34 +1,82 @@
 [project]
 name = "tortillas"
-version = "0.2.0"
-description = "A test runner for SWEB Educational OS (IAIK/sweb)"
+version = "1.0.0"
+description = "A test runner for SWEB Educational OS (ISEC/sweb)"
+readme = "README.md"
 
 authors = [
     { name = "Maximilian Seidler" },
     { name = "Leo Moser" }
 ]
 
-requires-python = ">=3.8"
-dependencies = ["pyyaml"]
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml",
+]
 
 [project.optional-dependencies]
 fancy = ["enlighten"]
-dev = ["pytest", "ruff", "pre-commit"]
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pre-commit",
+    "pytest",
+    "pytest-timeout",
+    "ruff",
+    "types-pyyaml",
+]
 
 [project.scripts]
 tortillas = "tortillas.__main__:main"
 
 [project.urls]
-"Source" = "https://github.com/PaideiaDilemma/Tortillas"
+Source = "https://github.com/PaideiaDilemma/Tortillas"
 
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
-[tool.pytest.ini_options]
-python_files = "check_*.py"
-python_classes = ""
+[tool.setuptools.packages.find]
+include = ["tortillas*"]
+
+[tool.uv]
+exclude-newer = "7 days"
 
 [tool.ruff]
-select = ["E", "F", "ANN001", "ANN002", "ANN001", "ANN102", "C4", "RET", "SIM", "T"]
-extend-exclude = ["salsa.py", "example"]
+extend-exclude = ["salsa.py", "sweb"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "ASYNC"]
+
+[tool.mypy]
+strict = true
+warn_unused_configs = true
+files = ["tortillas", "tests"]
+mypy_path = "."
+explicit_package_bases = true
+namespace_packages = true
+disallow_any_explicit = true
+enable_error_code = [
+  "deprecated",
+  "exhaustive-match",
+  "explicit-override",
+  "ignore-without-code",
+  "mutable-override",
+  "possibly-undefined",
+  "unimported-reveal",
+  "unused-awaitable",
+]
+
+[[tool.mypy.overrides]]
+module = ["enlighten"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+timeout = 30
+python_files = "check_*.py"
+python_classes = ""
+markers = ["integration: requires a built sweb image and QEMU"]
+addopts = "--strict-markers"
+testpaths = ["tests"]
+filterwarnings = ["error"]

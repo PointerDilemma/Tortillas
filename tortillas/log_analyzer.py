@@ -1,14 +1,14 @@
 """This modules is used to analyze log data, that was parsed by LogParser."""
 
 from __future__ import annotations
-from enum import Enum
 
 import dataclasses
+from enum import Enum
 
 from .constants import TORTILLAS_EXPECT_PREFIX
-from .tortillas_config import AnalyzeConfigEntry
-from .test_specification import TestSpec
 from .qemu_interface import InterruptWatchdog
+from .test_specification import TestSpec
+from .tortillas_config import AnalyzeConfigEntry
 
 
 class TestStatus(Enum):
@@ -31,13 +31,13 @@ class TestResult:
     errors: list[str] = dataclasses.field(default_factory=list)
     retry: bool = False
 
-    def _set_status(self, status: TestStatus | None):
+    def _set_status(self, status: TestStatus | None) -> None:
         if not status:
             return
 
         self.status = status
 
-    def add_errors(self, errors: list[str], status: TestStatus | None = None):
+    def add_errors(self, errors: list[str], status: TestStatus | None = None) -> None:
         """Handle config mode `add_as_error`, set `status`, if supplied."""
         if not errors:
             return
@@ -47,7 +47,9 @@ class TestResult:
 
         self._set_status(status)
 
-    def check_expect_stdout(self, logs: list[str], status: TestStatus | None = None):
+    def check_expect_stdout(
+        self, logs: list[str], status: TestStatus | None = None
+    ) -> None:
         """Handle config mode `expect_stdout`, set `status`, if supplied."""
         missing_output = False
 
@@ -74,7 +76,7 @@ class TestResult:
         exit_codes: list[str],
         expect_exit_codes: list[int],
         status: TestStatus | None = None,
-    ):
+    ) -> None:
         """Handle config mode \'exit_codes\', set `status`, if supplied"""
         if self.status == TestStatus.PANIC:
             return
@@ -143,8 +145,9 @@ class LogAnalyzer:
             )
 
             # fixme: this is flawed, why is this here?
-            #  when tortillas gets no logs and and aborts, it can't detect incorrect or missing exit codes
-            #  as a result, every test with incorrect exit codes passes
+            # when tortillas gets no logs and and aborts,
+            # it can't detect incorrect or missing exit codes as a result,
+            # every test with incorrect exit codes passes
             # if not logs:
             #     continue
 

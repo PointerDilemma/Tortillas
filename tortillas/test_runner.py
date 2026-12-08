@@ -1,22 +1,23 @@
 """This modules contains the top level interface for running tests."""
 
 from __future__ import annotations
-from typing import Any, Callable
 
-import sys
-import time
-import threading
 import subprocess
+import sys
+import threading
+import time
+from itertools import zip_longest
 from pathlib import Path
+from typing import Callable, override
 
-from .utils import get_logger
-from .constants import SWEB_BUILD_DIR, TEST_RUN_DIR, QEMU_VMSTATE_TAG, INT_SYSCALL
-from .tortillas_config import TortillasConfig
-from .test_specification import TestSpec
-from .log_analyzer import TestResult, LogAnalyzer, TestStatus
+from .constants import INT_SYSCALL, QEMU_VMSTATE_TAG, SWEB_BUILD_DIR, TEST_RUN_DIR
+from .log_analyzer import LogAnalyzer, TestResult, TestStatus
 from .log_parser import LogParser
 from .progress_bar import ProgressBar
-from .qemu_interface import QemuInterface, InterruptWatchdog
+from .qemu_interface import InterruptWatchdog, QemuInterface
+from .test_specification import TestSpec
+from .tortillas_config import TortillasConfig
+from .utils import get_logger
 
 
 class TestRun:
@@ -37,7 +38,7 @@ class TestRun:
         tmp_dir_name = repr(self).lower().replace(" ", "-")
         self.tmp_dir = TEST_RUN_DIR / tmp_dir_name
 
-    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status):
+    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status) -> None:
         """
         Call this to parse and analyze the logfile of this test run.
         """
@@ -50,18 +51,20 @@ class TestRun:
         self.logger.info("Analyzing test result")
         self.result = analyzer.analyze(parser.parse(), ir_watchdog_status)
 
-    def reset(self):
+    def reset(self) -> None:
         """
         This resets the TestResult, in order for the TestRun, to be ran again.
         """
         self.result = TestResult(TestStatus.NOT_RUN)
 
-    def __eq__(self, other: Any) -> bool:
+    @override
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, TestRun):
             return self.name == other.name
         return NotImplemented
 
-    def __repr__(self):
+    @override
+    def __repr__(self) -> str:
         ret = self.name
         if self.run_number:
             ret += f" Run {self.run_number}"
@@ -109,7 +112,7 @@ class TestRunner:
             self.logger.info(f"- {repr(test)}")
         self.logger.info("")
 
-    def start(self):
+    def start(self) -> None:
         """Start test execution."""
         test_queue = list(self.test_runs[::-1])
         running_tests: dict[str, threading.Thread] = {}
@@ -118,7 +121,7 @@ class TestRunner:
         self.progress_bar.create_counters(len(self.test_runs))
         counters = self.progress_bar.Counter
 
-        def thread_callback(test_run: TestRun):
+        def thread_callback(test_run: TestRun) -> None:
             """
             Removes `test_run` from `running_tests`,
             updates the progress bar and handles retry.
@@ -149,12 +152,14 @@ class TestRunner:
 
                 self.progress_bar.update_counter(counter, from_counter=counters.RUNNING)
 
-        def run_test(test_queue: list[TestRun]):
+        def run_test(test_queue: list[TestRun]) -> None:
             """
             Run a single test in a dedicated thread,
             by popping a test run from `test_queue` and passing it to `_run`.
             """
             with lock:
+                if not test_queue:
+                    return
                 test = test_queue.pop()
                 self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
 
@@ -185,13 +190,22 @@ class TestRunner:
             time.sleep(0.0001)  # Basically yield
         # Testing finished
 
-        self.success = not any(
+        self.success = self.all_tests_successful()
+
+    def all_tests_successful(self) -> bool:
+        """Return True only if every registered test run succeeded."""
+        return not any(
             test_run.result.status
-            in (TestStatus.FAILED, TestStatus.PANIC, TestStatus.TIMEOUT)
+            in (
+                TestStatus.FAILED,
+                TestStatus.PANIC,
+                TestStatus.TIMEOUT,
+                TestStatus.NOT_RUN,
+            )
             for test_run in self.test_runs
         )
 
-    def create_snapshot(self):
+    def create_snapshot(self) -> None:
         """
         Create a Redirect-on-Write snapshot, of the original qcow2 image and
         use `savevm`, to snapshot the vm state.
@@ -205,43 +219,58 @@ class TestRunner:
         a summary of all errors that occurred.
         """
 
+        def sanitize_cell(value: str) -> str:
+            return value.replace("|", "\\|").replace("\r\n", " ").replace("\n", " ")
+
         def markdown_table_row(cells: list[str], widths: list[int]) -> str:
-            row = "|"
-            for cell, width in zip(cells, widths):
-                row += f" {cell}{' ' * (width - len(cell) - 2)}|"
-            return row + "\n"
+            padded = [
+                f" {cell:<{width}} " for cell, width in zip(cells, widths, strict=True)
+            ]
+            return "|" + "|".join(padded) + "|\n"
 
         def markdown_table_delim(widths: list[int]) -> str:
-            row = "|"
-            for width in widths:
-                row += f" {'-' * (width - 3)} |"
-            return row + "\n"
+            dashes = [f" {'-' * width} " for width in widths]
+            return "|" + "|".join(dashes) + "|\n"
 
-        self.test_runs.sort(key=repr)
-        self.test_runs.sort(key=(lambda test: test.result.status.value))
+        ordered_runs = sorted(self.test_runs, key=repr)
+        ordered_runs.sort(key=lambda test: test.result.status.value)
 
         header = ["Test run", "Result"]
-        rows = [
-            [spec.test_name, TestStatus.DISABLED.name] for spec in self.disabled_specs
+        rows: list[list[str]] = [
+            [sanitize_cell(spec.test_name), sanitize_cell(TestStatus.DISABLED.name)]
+            for spec in self.disabled_specs
         ]
-        for run in self.test_runs:
-            rows.append([repr(run), run.result.status.name])
+        for run in ordered_runs:
+            rows.append(
+                [sanitize_cell(repr(run)), sanitize_cell(run.result.status.name)]
+            )
 
-        # Grow the columns, so long test names do not break the table.
-        widths = [40, 20]
-        for row in [header, *rows]:
-            for index, cell in enumerate(row):
-                widths[index] = max(widths[index], len(cell) + 3)
+        all_rows = [header, *rows]
+        col_count = max((len(r) for r in all_rows), default=len(header))
 
-        summary = markdown_table_row(header, widths)
+        normalized_rows = [
+            [*(sanitize_cell(c) for c in r), *[""] * (col_count - len(r))]
+            for r in all_rows
+        ]
+
+        min_widths = [38, 18]
+        widths: list[int] = []
+        for col_idx, row_cells in enumerate(
+            zip_longest(*normalized_rows, fillvalue="")
+        ):
+            base_min = min_widths[col_idx] if col_idx < len(min_widths) else 3
+            max_cell_len = max((len(c) for c in row_cells), default=0)
+            widths.append(max(base_min, max_cell_len))
+
+        summary = markdown_table_row(normalized_rows[0], widths)
         summary += markdown_table_delim(widths)
-        for row in rows:
+        for row in normalized_rows[1:]:
             summary += markdown_table_row(row, widths)
 
         if not self.success:
             failed_runs = (
                 run
-                for run in self.test_runs
+                for run in ordered_runs
                 if run.result.status
                 in (TestStatus.FAILED, TestStatus.PANIC, TestStatus.TIMEOUT)
             )
@@ -252,11 +281,11 @@ class TestRunner:
             for run in failed_runs:
                 summary += f"### {repr(run)} - {run.tmp_dir}/out.log\n\n"
                 for error in run.result.errors:
-                    error = f"{error.strip()}\n"
-                    if "```" in error:
-                        summary += error
+                    cleaned_error = error.strip()
+                    if "```" in cleaned_error:
+                        summary += f"{cleaned_error}\n"
                     else:
-                        summary += f"- {error}"
+                        summary += f"- {cleaned_error}\n"
                 summary += "\n"
 
         (SWEB_BUILD_DIR / "tortillas_summary.md").write_text(summary)
@@ -264,7 +293,7 @@ class TestRunner:
         return summary
 
 
-def _create_snapshot(architecture: str, label: str, config: TortillasConfig):
+def _create_snapshot(architecture: str, label: str, config: TortillasConfig) -> None:
     log = get_logger("Create snapshot", prefix=True)
 
     log.info("Booting SWEB")
@@ -335,7 +364,7 @@ def _run(
     architecture: str,
     config: TortillasConfig,
     callback: Callable[["TestRun"], None] | None = None,
-):
+) -> None:
     log = test.logger
 
     return_reg = "RAX"
@@ -398,7 +427,7 @@ def _run(
         callback(test)
 
 
-def _clean_tmp_dir(tmp_dir: Path):
+def _clean_tmp_dir(tmp_dir: Path) -> None:
     if tmp_dir.is_dir():
         subprocess.run(f"rm {tmp_dir}/*", shell=True)
     else:
