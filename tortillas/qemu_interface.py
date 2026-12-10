@@ -47,7 +47,7 @@ class QemuInterface:
         self.vmstate = vmstate
         self.interrupts = interrupts
 
-        self.interrupt_watchdog: InterruptWatchdog
+        self.interrupt_watchdog: X86InterruptWatchdog
         self.process: subprocess.Popen[bytes]
         self.input: TextIO
 
@@ -85,7 +85,7 @@ class QemuInterface:
             os.close(self._interrupt_log_write_fd)
             self._interrupt_log_write_fd = None
 
-            self.interrupt_watchdog = InterruptWatchdog(
+            self.interrupt_watchdog = X86InterruptWatchdog(
                 self, self._interrupt_log_read_fd
             )
             self.interrupt_watchdog.start()
@@ -222,7 +222,7 @@ class _InterruptRecord(NamedTuple):
     registers: dict[str, int]
 
 
-class InterruptWatchdog:
+class X86InterruptWatchdog:
     """
     Use qemu interrupt logging, to wait for specific events and
     detect kernel panics.
@@ -230,6 +230,10 @@ class InterruptWatchdog:
     The monitor "log int" output is streamed through a pipe into a reader
     thread, which parses complete interrupt records as they arrive.
     `wait_until` blocks on a condition variable instead of polling a file.
+
+    This only works on x86: the parser relies on x86's `log int` record
+    layout, which includes a full register dump terminated by `EFER`.
+    Other architectures do not emit an equivalent register dump here.
 
     One can wait for an interrupt by passing an interrupt number and a set
     of registers to `wait_until`. If the qemu process dies, the pipe reaches
@@ -277,7 +281,7 @@ class InterruptWatchdog:
             return
 
         self._reader = threading.Thread(
-            target=self._read_loop, name="interrupt-watchdog", daemon=True
+            target=self._read_loop, name="x86-interrupt-watchdog", daemon=True
         )
         self._reader.start()
         self.qemu_interface.monitor_command("log int\n")

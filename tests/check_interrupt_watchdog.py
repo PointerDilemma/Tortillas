@@ -3,9 +3,7 @@ import os
 import time
 from typing import cast
 
-import pytest
-
-from tortillas.qemu_interface import InterruptWatchdog, QemuInterface
+from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
 
 
 class _FakeQemu:
@@ -20,15 +18,15 @@ class _FakeQemu:
         pass
 
 
-def _watchdog(arch: str = "x86_64") -> tuple[InterruptWatchdog, int]:
+def _watchdog() -> tuple[X86InterruptWatchdog, int]:
     """Create a watchdog reading from a pipe, plus the pipe's write end."""
     read_fd, write_fd = os.pipe()
-    watchdog = InterruptWatchdog(cast(QemuInterface, _FakeQemu()), read_fd, arch=arch)
+    watchdog = X86InterruptWatchdog(cast(QemuInterface, _FakeQemu()), read_fd)
     watchdog.start()
     return watchdog, write_fd
 
 
-def _close(watchdog: InterruptWatchdog, write_fd: int) -> None:
+def _close(watchdog: X86InterruptWatchdog, write_fd: int) -> None:
     watchdog.stop()
     try:
         os.close(write_fd)
@@ -43,7 +41,7 @@ def test_silent_interrupt_log_times_out() -> None:
     finally:
         _close(watchdog, write_fd)
 
-    assert status == InterruptWatchdog.Status.TIMEOUT
+    assert status == X86InterruptWatchdog.Status.TIMEOUT
 
 
 def test_pipe_eof_stops_waiting() -> None:
@@ -54,7 +52,7 @@ def test_pipe_eof_stops_waiting() -> None:
     finally:
         _close(watchdog, write_fd)
 
-    assert status == InterruptWatchdog.Status.STOPPED
+    assert status == X86InterruptWatchdog.Status.STOPPED
 
 
 def test_matching_interrupt_is_found() -> None:
@@ -68,13 +66,13 @@ def test_matching_interrupt_is_found() -> None:
 
         status = watchdog.wait_until(int_num=0x80, int_regs={"RAX": 0x539}, timeout=1)
 
-        assert status == InterruptWatchdog.Status.OK
+        assert status == X86InterruptWatchdog.Status.OK
     finally:
         _close(watchdog, write_fd)
 
 
 def test_x86_32_record_is_found() -> None:
-    watchdog, write_fd = _watchdog("x86_32")
+    watchdog, write_fd = _watchdog()
     try:
         os.write(
             write_fd,
@@ -86,37 +84,9 @@ def test_x86_32_record_is_found() -> None:
 
         status = watchdog.wait_until(int_num=0x80, int_regs={"EAX": 0x539}, timeout=1)
 
-        assert status == InterruptWatchdog.Status.OK
+        assert status == X86InterruptWatchdog.Status.OK
     finally:
         _close(watchdog, write_fd)
-
-
-def test_arm_record_is_found() -> None:
-    watchdog, write_fd = _watchdog("arm")
-    try:
-        os.write(
-            write_fd,
-            b"Taking exception 5 [IRQ] on CPU 0\n"
-            b"...from EL0 to EL1\n"
-            b"...with ESR 0x0/0x0\n"
-            b"...to EL1 PC 0x0000000040001234 PSTATE 0x00000000000003c5\n",
-        )
-
-        status = watchdog.wait_until(int_num=5, int_regs={}, timeout=1)
-
-        assert status == InterruptWatchdog.Status.OK
-    finally:
-        _close(watchdog, write_fd)
-
-
-def test_unknown_architecture_is_not_supported() -> None:
-    read_fd, write_fd = os.pipe()
-    try:
-        with pytest.raises(NotImplementedError, match="riscv"):
-            InterruptWatchdog(cast(QemuInterface, _FakeQemu()), read_fd, arch="riscv")
-    finally:
-        os.close(read_fd)
-        os.close(write_fd)
 
 
 def test_interrupt_that_arrived_before_wait_is_found() -> None:
@@ -129,7 +99,7 @@ def test_interrupt_that_arrived_before_wait_is_found() -> None:
 
         status = watchdog.wait_until(int_num=0x80, int_regs={"RAX": 0x539}, timeout=0.2)
 
-        assert status == InterruptWatchdog.Status.OK
+        assert status == X86InterruptWatchdog.Status.OK
     finally:
         _close(watchdog, write_fd)
 
@@ -143,7 +113,7 @@ def test_record_split_across_reads_is_found() -> None:
 
         status = watchdog.wait_until(int_num=0x80, int_regs={"RAX": 0x539}, timeout=1)
 
-        assert status == InterruptWatchdog.Status.OK
+        assert status == X86InterruptWatchdog.Status.OK
     finally:
         _close(watchdog, write_fd)
 
@@ -158,6 +128,6 @@ def test_interrupt_number_is_matched_exactly() -> None:
 
         status = watchdog.wait_until(int_num=0x80, int_regs={"RAX": 0x539}, timeout=0.2)
 
-        assert status == InterruptWatchdog.Status.TIMEOUT
+        assert status == X86InterruptWatchdog.Status.TIMEOUT
     finally:
         _close(watchdog, write_fd)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tortillas.qemu_interface import InterruptWatchdog, QemuInterface
+from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
 
 pytestmark = pytest.mark.integration
 
@@ -30,8 +30,8 @@ def test_waiting_for_bootup() -> None:
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )
 
 
@@ -45,7 +45,7 @@ def test_timeout() -> None:
             int_num=0x80, int_regs={"RAX": 11111}, timeout=10
         )
 
-        assert res == InterruptWatchdog.Status.TIMEOUT
+        assert res == X86InterruptWatchdog.Status.TIMEOUT
 
 
 def test_run_mult() -> None:
@@ -59,8 +59,8 @@ def test_run_mult() -> None:
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )
 
         qemu.sweb_input("mult.sweb\n")
@@ -70,6 +70,6 @@ def test_run_mult() -> None:
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )

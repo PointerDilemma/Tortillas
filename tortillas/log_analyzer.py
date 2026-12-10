@@ -6,7 +6,7 @@ import dataclasses
 from enum import Enum
 
 from .constants import TORTILLAS_EXPECT_PREFIX
-from .qemu_interface import InterruptWatchdog
+from .qemu_interface import X86InterruptWatchdog
 from .test_specification import TestSpec
 from .tortillas_config import AnalyzeConfigEntry
 
@@ -119,7 +119,7 @@ class LogAnalyzer:
     def analyze(
         self,
         log_data: dict[str, list[str]],
-        ir_watchdog_status: InterruptWatchdog.Status,
+        ir_watchdog_status: X86InterruptWatchdog.Status,
     ) -> TestResult:
         """Analyze `log_data` using the analyze configuration."""
         result = TestResult(TestStatus.SUCCESS)
@@ -127,11 +127,11 @@ class LogAnalyzer:
             result.status = TestStatus.DISABLED
             return result
 
-        if ir_watchdog_status == InterruptWatchdog.Status.STOPPED:
+        if ir_watchdog_status == X86InterruptWatchdog.Status.STOPPED:
             result.add_errors(["Test killed, because no more interrupts were coming"])
 
         if (
-            ir_watchdog_status == InterruptWatchdog.Status.TIMEOUT
+            ir_watchdog_status == X86InterruptWatchdog.Status.TIMEOUT
             and not self.test_spec.expect_timeout
         ):
             result.add_errors(["Test execution timeout"], status=TestStatus.TIMEOUT)
