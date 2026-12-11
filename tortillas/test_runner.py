@@ -126,31 +126,32 @@ class TestRunner:
             Removes `test_run` from `running_tests`,
             updates the progress bar and handles retry.
             """
+            retry = test_run.result.retry
+            errors = list(test_run.result.errors)
+            counter = counters.FAIL
+
             with lock:
                 running_tests.pop(repr(test_run))
 
-                if test_run.result.retry:
-                    test_logger = get_logger(repr(test_run), prefix=True)
-                    test_logger.info("Retrying test")
-
-                    if test_run.result.errors:
-                        errors = "\n".join(test_run.result.errors)
-                        test_logger.info(errors)
-
+                if retry:
                     test_run.reset()
-
-                    self.progress_bar.update_counter(
-                        self.progress_bar.Counter.RUNNING, incr=-1
-                    )
                     test_queue.append(test_run)
-
-                    return
-
-                counter = counters.FAIL
-                if test_run.result.status == TestStatus.SUCCESS:
+                elif test_run.result.status == TestStatus.SUCCESS:
                     counter = counters.SUCCESS
 
-                self.progress_bar.update_counter(counter, from_counter=counters.RUNNING)
+            if retry:
+                test_logger = get_logger(repr(test_run), prefix=True)
+                test_logger.info("Retrying test")
+
+                if errors:
+                    test_logger.info("\n".join(errors))
+
+                self.progress_bar.update_counter(
+                    self.progress_bar.Counter.RUNNING, incr=-1
+                )
+                return
+
+            self.progress_bar.update_counter(counter, from_counter=counters.RUNNING)
 
         def run_test(test_queue: list[TestRun]) -> None:
             """
@@ -161,7 +162,6 @@ class TestRunner:
                 if not test_queue:
                     return
                 test = test_queue.pop()
-                self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
 
                 thread = threading.Thread(
                     target=_run,
@@ -170,6 +170,8 @@ class TestRunner:
 
                 running_tests[repr(test)] = thread
                 thread.start()
+
+            self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
 
         # Run all the tests
         for _ in range(self.config.threads):
@@ -365,6 +367,17 @@ def _run(
     config: TortillasConfig,
     callback: Callable[["TestRun"], None] | None = None,
 ) -> None:
+    try:
+        _run_test(test, architecture, config)
+    except Exception as exc:
+        test.result.status = TestStatus.FAILED
+        test.result.errors.append(f"Unhandled error: {exc}")
+    finally:
+        if callback:
+            callback(test)
+
+
+def _run_test(test: TestRun, architecture: str, config: TortillasConfig) -> None:
     log = test.logger
 
     return_reg = "RAX"
@@ -394,8 +407,6 @@ def _run(
     ) as qemu:
         if not qemu.is_alive():
             test.result.retry = True
-            if callback:
-                callback(test)
             return
 
         log.info("Starting test execution")
@@ -423,8 +434,6 @@ def _run(
         time.sleep(1)
 
     log.info("Done!")
-    if callback:
-        callback(test)
 
 
 def _clean_tmp_dir(tmp_dir: Path) -> None:
