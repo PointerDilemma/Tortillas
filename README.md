@@ -26,7 +26,7 @@ It takes your test cases and runs them in individual Qemu instances, while loggi
 
 - python >= 3.12
 - pyyaml
-- [enligthen](https://github.com/Rockhopper-Technologies/enlighten) _(Optional)_ for a progress bar
+- [enlighten](https://github.com/Rockhopper-Technologies/enlighten) for the progress bar
 
 ## Demo
 
@@ -56,16 +56,14 @@ You can install Tortillas as a standalone CLI tool via [`uv`](https://docs.astra
 
 If you have `uv` installed, you can install `tortillas` directly from Git without manually cloning the repository or managing virtual environments:
 
-Install with progress bar support:
-
-```sh
-uv tool install "tortillas[fancy] @ git+https://github.com/PaideiaDilemma/Tortillas.git"
-```
-
-Standard install (without progress bar):
-
 ```sh
 uv tool install "git+https://github.com/PaideiaDilemma/Tortillas.git"
+```
+
+To update Tortillas to the newest version, run:
+
+```sh
+uv tool upgrade tortillas --reinstall
 ```
 
 ### Option 2: Classic `venv` & `pip`
@@ -75,8 +73,7 @@ git clone https://github.com/PaideiaDilemma/Tortillas
 cd Tortillas
 python -m venv venv              # Create a virtual environment
 source venv/bin/activate
-python -m pip install .\[fancy\] # Include progress bar dependency (recommended)
-python -m pip install .          # No progress bar
+python -m pip install .          # Install tortillas with all its dependencies
 ```
 
 ## Manual setup

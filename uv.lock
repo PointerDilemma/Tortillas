@@ -552,15 +552,11 @@ wheels = [
 
 [[package]]
 name = "tortillas"
-version = "1.1.0"
+version = "1.1.1"
 source = { editable = "." }
 dependencies = [
-    { name = "pyyaml" },
-]
-
-[package.optional-dependencies]
-fancy = [
     { name = "enlighten" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -575,10 +571,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "enlighten", marker = "extra == 'fancy'" },
+    { name = "enlighten" },
     { name = "pyyaml" },
 ]
-provides-extras = ["fancy"]
 
 [package.metadata.requires-dev]
 dev = [
