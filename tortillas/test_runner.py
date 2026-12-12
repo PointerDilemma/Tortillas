@@ -14,7 +14,7 @@ from .constants import INT_SYSCALL, QEMU_VMSTATE_TAG, SWEB_BUILD_DIR, TEST_RUN_D
 from .log_analyzer import LogAnalyzer, TestResult, TestStatus
 from .log_parser import LogParser
 from .progress_bar import ProgressBar
-from .qemu_interface import InterruptWatchdog, QemuInterface
+from .qemu_interface import QemuInterface, X86InterruptWatchdog
 from .test_specification import TestSpec
 from .tortillas_config import TortillasConfig
 from .utils import auto_thread_count, get_logger
@@ -38,7 +38,7 @@ class TestRun:
         tmp_dir_name = repr(self).lower().replace(" ", "-")
         self.tmp_dir = TEST_RUN_DIR / tmp_dir_name
 
-    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status) -> None:
+    def analyze(self, ir_watchdog_status: X86InterruptWatchdog.Status) -> None:
         """
         Call this to parse and analyze the logfile of this test run.
         """
@@ -363,8 +363,8 @@ def _create_snapshot(architecture: str, label: str, config: TortillasConfig) -> 
         )
 
         if status in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         ):
             log.info("Boot attempt failed, dumping logfile!")
             bootup_error = True
@@ -418,7 +418,7 @@ def _run_test(test: TestRun, architecture: str, config: TortillasConfig) -> None
 
     log.debug(f"Starting qemu snapshot {QEMU_VMSTATE_TAG} (arch={architecture})")
 
-    status: InterruptWatchdog.Status
+    status: X86InterruptWatchdog.Status
 
     with QemuInterface(
         tmp_dir=tmp_dir,

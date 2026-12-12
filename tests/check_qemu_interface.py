@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tortillas.qemu_interface import InterruptWatchdog, QemuInterface
+from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
 
 pytestmark = pytest.mark.integration
 
@@ -26,12 +26,12 @@ def test_waiting_for_bootup() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1337}, timeout=10
+            int_num=0x80, int_regs={"RAX": 1337}, timeout=10
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )
 
 
@@ -42,10 +42,10 @@ def test_timeout() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 11111}, timeout=10
+            int_num=0x80, int_regs={"RAX": 11111}, timeout=10
         )
 
-        assert res == InterruptWatchdog.Status.TIMEOUT
+        assert res == X86InterruptWatchdog.Status.TIMEOUT
 
 
 def test_run_mult() -> None:
@@ -55,21 +55,21 @@ def test_run_mult() -> None:
         tmp_dir=Path("/tmp/sweb/test"), qcow2_path=Path("/tmp/sweb/SWEB.qcow2")
     ) as qemu:
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1337}, timeout=10
+            int_num=0x80, int_regs={"RAX": 1337}, timeout=10
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )
 
         qemu.sweb_input("mult.sweb\n")
 
         res = qemu.interrupt_watchdog.wait_until(
-            int_num=80, int_regs={"RAX": 1338}, timeout=20
+            int_num=0x80, int_regs={"RAX": 1338}, timeout=20
         )
 
         assert res not in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         )

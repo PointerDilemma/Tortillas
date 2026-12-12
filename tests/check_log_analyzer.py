@@ -2,7 +2,7 @@ from pathlib import Path
 
 from tortillas.log_analyzer import LogAnalyzer, TestStatus
 from tortillas.log_parser import LogParser
-from tortillas.qemu_interface import InterruptWatchdog
+from tortillas.qemu_interface import X86InterruptWatchdog
 from tortillas.test_specification import TestSpec
 from tortillas.tortillas_config import AnalyzeConfigEntry
 
@@ -33,7 +33,7 @@ def test_analyze_add_as_error() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     assert result.errors
     assert result.status == TestStatus.PANIC
@@ -48,7 +48,7 @@ def test_analyze_exit_codes() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     # test_result.errors:
     # 5x Unexpected exit code {code}
@@ -67,7 +67,7 @@ def test_expect_stdout() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     # test_result.errors:
     # 1x Expected output: B
