@@ -1,10 +1,18 @@
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="watchdog reads QEMU logs via POSIX pipes (select/os.pipe)",
+)
 
 
 class _FakeQemu:
