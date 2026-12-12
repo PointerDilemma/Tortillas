@@ -29,10 +29,12 @@ class TestResult:
 
     status: TestStatus
     errors: list[str] = dataclasses.field(default_factory=list)
+
+    # Legacy/unsafe:
     retry: bool = False
 
     def _set_status(self, status: TestStatus | None) -> None:
-        if not status:
+        if not status or self.status == TestStatus.PANIC:
             return
 
         self.status = status
@@ -69,7 +71,7 @@ class TestResult:
         if missing_output:
             full_stdout = "".join(line for line in stdout)
             self.errors.append(f"Actual output:\n```\n{full_stdout}\n```")
-            self._set_status(status)
+            self._set_status(status or TestStatus.FAILED)
 
     def check_exit_codes(
         self,
@@ -83,28 +85,34 @@ class TestResult:
 
         if not exit_codes:
             self.errors.append("Missing exit code!")
-            if self.status == TestStatus.SUCCESS:
-                self.status = TestStatus.FAILED
-                return
+            self.status = TestStatus.FAILED
+            return
 
-        unexpected_exit_codes = False
+        observed_exit_codes: list[int] = []
         for exit_code in exit_codes:
             try:
-                exit_code_int = int(exit_code)
+                observed_exit_codes.append(int(exit_code))
             except ValueError:
                 self.errors.append(f"Failed to parse exit code {exit_code}")
                 self.status = TestStatus.FAILED
-                self.retry = True
                 return
 
-            if exit_code_int not in expect_exit_codes:
-                self.errors.append(f"Unexpected exit code {exit_code}")
-                unexpected_exit_codes = True
+        expected_exit_codes = set(expect_exit_codes)
+        observed_exit_codes_set = set(observed_exit_codes)
 
-        if unexpected_exit_codes:
+        unexpected_exit_codes = observed_exit_codes_set - expected_exit_codes
+        missing_exit_codes = expected_exit_codes - observed_exit_codes_set
+
+        for unexpected_code in sorted(unexpected_exit_codes):
+            self.errors.append(f"Unexpected exit code {unexpected_code}")
+
+        for missing_code in sorted(missing_exit_codes):
+            self.errors.append(f"Missing expected exit code {missing_code}")
+
+        if unexpected_exit_codes or missing_exit_codes:
             expected_codes = ", ".join(str(e) for e in expect_exit_codes)
             self.errors.append(f"Expected exit code(s): {expected_codes}")
-            self._set_status(status)
+            self._set_status(status or TestStatus.FAILED)
 
 
 class LogAnalyzer:
@@ -128,13 +136,18 @@ class LogAnalyzer:
             return result
 
         if ir_watchdog_status == InterruptWatchdog.Status.STOPPED:
-            result.add_errors(["Test killed, because no more interrupts were coming"])
+            result.add_errors(
+                ["Test killed, because no more interrupts were coming"],
+                status=TestStatus.FAILED,
+            )
 
         if (
             ir_watchdog_status == InterruptWatchdog.Status.TIMEOUT
             and not self.test_spec.expect_timeout
         ):
             result.add_errors(["Test execution timeout"], status=TestStatus.TIMEOUT)
+
+        validate_exit_codes = ir_watchdog_status == InterruptWatchdog.Status.OK
 
         for entry_name, logs in log_data.items():
             config_entry = self._get_config_entry_by_name(entry_name)
@@ -143,13 +156,12 @@ class LogAnalyzer:
                 if not config_entry.set_status
                 else TestStatus[config_entry.set_status]
             )
-
-            # fixme: this is flawed, why is this here?
-            # when tortillas gets no logs and and aborts,
-            # it can't detect incorrect or missing exit codes as a result,
-            # every test with incorrect exit codes passes
-            # if not logs:
-            #     continue
+            if status is not None and status not in (
+                TestStatus.PANIC,
+                TestStatus.FAILED,
+                TestStatus.TIMEOUT,
+            ):
+                status = TestStatus.FAILED
 
             if config_entry.mode == "add_as_error":
                 result.add_errors(logs, status)
@@ -161,16 +173,18 @@ class LogAnalyzer:
                 result.add_errors(logs[0:1], status)
 
             elif config_entry.mode == "retry":
-                result.add_errors([f"Retry caused by {config_entry.name}"])
-                result.retry = True
+                if logs:
+                    result.add_errors([f"Retry caused by {config_entry.name}"])
+                    result.retry = True
 
             elif config_entry.mode == "expect_stdout":
                 result.check_expect_stdout(logs, status)
 
             elif config_entry.mode == "exit_codes":
-                result.check_exit_codes(
-                    logs, self.test_spec.expect_exit_codes or [0], status
-                )
+                if validate_exit_codes:
+                    result.check_exit_codes(
+                        logs, self.test_spec.expect_exit_codes or [0], status
+                    )
 
         return result
 
