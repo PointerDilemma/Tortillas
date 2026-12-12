@@ -191,9 +191,9 @@ class TestRunner:
                 )
 
                 running_tests[repr(test)] = thread
-                thread.start()
 
-            self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
+                self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
+                thread.start()
 
         # Run all the tests
         for _ in range(thread_count):

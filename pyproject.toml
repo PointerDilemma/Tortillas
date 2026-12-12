@@ -1,6 +1,6 @@
 [project]
 name = "tortillas"
-version = "1.1.0"
+version = "1.1.1"
 description = "A test runner for SWEB Educational OS (ISEC/sweb)"
 readme = "README.md"
 
@@ -10,12 +10,8 @@ authors = [
 ]
 
 requires-python = ">=3.12"
-dependencies = [
-    "pyyaml",
-]
+dependencies = ["enlighten", "pyyaml"]
 
-[project.optional-dependencies]
-fancy = ["enlighten"]
 
 [dependency-groups]
 dev = [
