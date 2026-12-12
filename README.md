@@ -353,7 +353,10 @@ The pattern for the config entry for `exit_codes` has to be changed as well:
 
 ### Supported fields in `tortillas_config.yml`:
 
-- `threads: int` - Number of tests to run in parallel
+- `threads: int` - Number of tests to run in parallel.
+  - `0` (recommended): auto. (dynamically calculated for best performance)
+  - `N > 0`: fixed worker count
+  - Negative values are rejected.
 - `bootup_timeout_secs: int` - Seconds until bootup timeout
 - `default_test_timeout_secs: int` - Seconds until test timeout (default)
 - `sc_tortillas_bootup: int` - A syscall number signaling bootup

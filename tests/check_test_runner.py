@@ -25,6 +25,16 @@ def _runner(test_names: list[str]) -> TestRunner:
     return runner
 
 
+def _runner_with_threads(
+    test_names: list[str], threads: int, repeat: int = 1
+) -> TestRunner:
+    config = _config()
+    config.threads = threads
+    specs = [TestSpec(name, TEST_SPEC_PATH) for name in test_names]
+
+    return TestRunner(specs, repeat, "x86_64", config, ProgressBar(True))
+
+
 def _table_lines(summary: str) -> list[str]:
     return [line for line in summary.splitlines() if line.startswith("|")]
 
@@ -95,3 +105,33 @@ def test_success_requires_every_test_to_run() -> None:
 
     runner.test_runs[0].result.status = TestStatus.FAILED
     assert runner.all_tests_successful() is False
+
+
+def test_resolve_explicit_threads() -> None:
+    runner = _runner_with_threads(["test_a"], 8)
+
+    assert runner._resolve_thread_count() == 8
+
+
+def test_resolve_zero_uses_auto(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tortillas.utils.available_cpu_count", lambda: 4)
+    runner = _runner_with_threads(["auto_test"], 0, repeat=100)
+
+    assert runner._resolve_thread_count() == 32
+
+
+def test_resolve_auto_never_exceeds_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tortillas.utils.available_cpu_count", lambda: 16)
+    runner = _runner_with_threads(["auto_test"], 0, repeat=3)
+
+    assert runner._resolve_thread_count() == 3
+
+
+@pytest.mark.parametrize("threads", [-1, -2])
+def test_resolve_rejects_invalid_threads(threads: int) -> None:
+    runner = _runner_with_threads(["test_a"], threads)
+
+    with pytest.raises(ValueError):
+        runner._resolve_thread_count()
