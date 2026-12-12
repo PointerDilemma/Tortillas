@@ -17,7 +17,7 @@ from .progress_bar import ProgressBar
 from .qemu_interface import InterruptWatchdog, QemuInterface
 from .test_specification import TestSpec
 from .tortillas_config import TortillasConfig
-from .utils import get_logger
+from .utils import auto_thread_count, get_logger
 
 
 class TestRun:
@@ -112,11 +112,33 @@ class TestRunner:
             self.logger.info(f"- {repr(test)}")
         self.logger.info("")
 
+    def _resolve_thread_count(self) -> int:
+        """
+        Resolve the configured thread count. `0` = auto mode.
+        """
+        configured = self.config.threads
+
+        if configured > 0:
+            return configured
+
+        if configured == 0:
+            return auto_thread_count(len(self.test_runs))
+
+        raise ValueError(
+            f"Invalid threads value: {configured}. Use 0 for auto or a positive number."
+        )
+
     def start(self) -> None:
         """Start test execution."""
         test_queue = list(self.test_runs[::-1])
         running_tests: dict[str, threading.Thread] = {}
         lock = threading.Lock()
+
+        thread_count = self._resolve_thread_count()
+        self.logger.info(
+            f"Using {thread_count} worker threads "
+            f"(configured: {self.config.threads}, test runs: {len(self.test_runs)})"
+        )
 
         self.progress_bar.create_counters(len(self.test_runs))
         counters = self.progress_bar.Counter
@@ -174,7 +196,7 @@ class TestRunner:
             self.progress_bar.update_counter(self.progress_bar.Counter.RUNNING)
 
         # Run all the tests
-        for _ in range(self.config.threads):
+        for _ in range(thread_count):
             if test_queue:
                 run_test(test_queue)
 
@@ -186,7 +208,7 @@ class TestRunner:
                 time.sleep(1)
                 continue
 
-            if len(running_tests) < self.config.threads:
+            if len(running_tests) < thread_count:
                 run_test(test_queue)
 
             time.sleep(0.0001)  # Basically yield

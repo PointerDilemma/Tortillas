@@ -6,6 +6,11 @@ from pathlib import Path
 
 LOG_LEVEL = logging.INFO
 
+# Auto thread configuration.
+AUTO_THREADS_PER_CPU = 8
+AUTO_THREADS_FLOOR = 8
+AUTO_THREADS_CAP = 64
+
 SWEB_BUILD_DIR = Path(os.environ.get("TORTILLAS_BUILD_DIR", "/tmp/sweb"))
 TEST_RUN_DIR = Path(f"{SWEB_BUILD_DIR}/tortillas")
 
