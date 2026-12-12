@@ -20,7 +20,7 @@ class LogParser:
         |                           # or
             KERNEL\sPANIC:\s        # KERNEL PANIC:
         )
-        (.+?                    # Lazy match everything until
+        (.*?                    # Lazy match everything until
             (?=
                 \[[A-Z_]+\s*\]      # Next log identifier
             |                       # or
@@ -33,7 +33,12 @@ class LogParser:
         re.DOTALL | re.VERBOSE,
     )
 
-    def __init__(self, log_file_path: Path, config: list[AnalyzeConfigEntry]):
+    def __init__(
+        self,
+        log_file_path: Path,
+        config: list[AnalyzeConfigEntry],
+        end_marker: re.Pattern[bytes] | None = None,
+    ):
         """
         Set up the parser. The parser will parse the file at `log_file_path`
         with the rules specified by `config`.
@@ -41,6 +46,7 @@ class LogParser:
 
         self.log_file_path = log_file_path
         self.config = config
+        self.end_marker = end_marker
 
     def parse(self) -> dict[str, list[str]]:
         """
@@ -51,11 +57,19 @@ class LogParser:
         log_data: dict[str, list[str]] = {entry.name: [] for entry in self.config}
 
         with self.log_file_path.open("rb") as logfile:
-            escaped_logs = escape_ansi(logfile.read()).decode()
-            for match in self.SPLIT_PATTERN.finditer(escaped_logs):
+            escaped_logs = escape_ansi(logfile.read())
+            if self.end_marker:
+                marker_match = self.end_marker.search(escaped_logs)
+                if marker_match:
+                    escaped_logs = escaped_logs[: marker_match.start()]
+
+            for match in self.SPLIT_PATTERN.finditer(escaped_logs.decode()):
                 debug_log_type = match.group(1).strip("[]: ")
 
                 message = match.group(2)
+
+                if not message:
+                    continue
 
                 for config_entry in self.config:
                     # See if scope matches

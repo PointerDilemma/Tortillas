@@ -50,10 +50,14 @@ def test_analyze_exit_codes() -> None:
 
     result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
-    # test_result.errors:
-    # 5x Unexpected exit code {code}
-    # 1x Expected exit code(s) {codes}
-    assert len(result.errors) == 5
+    assert result.errors == [
+        "Unexpected exit code 1",
+        "Unexpected exit code 2",
+        "Unexpected exit code 3",
+        "Unexpected exit code 4",
+        "Missing expected exit code 1237619379",
+        "Expected exit code(s): 1237619379",
+    ]
 
     assert result.status == TestStatus.FAILED
 
@@ -75,3 +79,49 @@ def test_expect_stdout() -> None:
     assert len(result.errors) == 2
 
     assert result.status == TestStatus.FAILED
+
+
+def test_stopped_guest_fails() -> None:
+    analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[])
+
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.STOPPED)
+
+    assert result.status == TestStatus.FAILED
+    assert any("no more interrupts" in error for error in result.errors)
+
+
+def test_stopped_guest_fails_even_if_timeout_is_expected() -> None:
+    spec = _get_test_spec()
+    spec.expect_timeout = True
+    analyzer = LogAnalyzer(test_spec=spec, config=[])
+
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.STOPPED)
+
+    assert result.status == TestStatus.FAILED
+
+
+def test_expected_timeout_passes() -> None:
+    spec = _get_test_spec()
+    spec.expect_timeout = True
+    analyzer = LogAnalyzer(test_spec=spec, config=[])
+
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.TIMEOUT)
+
+    assert result.status == TestStatus.SUCCESS
+
+
+def test_panic_status_overrides_stopped_guest() -> None:
+    config_entry = AnalyzeConfigEntry(
+        name="panic",
+        scope="KERNEL PANIC",
+        pattern="(.*)",
+        mode="add_as_error",
+        set_status="PANIC",
+    )
+    analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
+
+    result = analyzer.analyze(
+        {"panic": ["Assertion false failed"]}, X86InterruptWatchdog.Status.STOPPED
+    )
+
+    assert result.status == TestStatus.PANIC

@@ -74,6 +74,18 @@ class TortillasConfig:
                 logger.error(f'Expected option "{field.name}"')
                 sys.exit(1)
 
+            elif field.name == "threads":
+                threads = config[field.name]
+                if (
+                    not isinstance(threads, int)
+                    or isinstance(threads, bool)
+                    or threads < 0
+                ):
+                    logger.error(
+                        'Expected option "threads" to be an integer >= 0 (0 = auto)'
+                    )
+                    sys.exit(1)
+                self.threads = threads
             elif field.name == "analyze":
                 analyze_entries = config.pop("analyze")
                 if not isinstance(analyze_entries, list):

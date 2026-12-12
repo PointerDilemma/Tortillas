@@ -6,7 +6,9 @@
 #    |::.|   Configuration file
 #    `---'
 
-threads: 8
+# Fixed amount of threads the test system uses
+# 0 = auto mode (dynamically calculated for best performance)
+threads: 0
 
 # Timeouts
 bootup_timeout_secs: 20

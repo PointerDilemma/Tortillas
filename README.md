@@ -26,7 +26,7 @@ It takes your test cases and runs them in individual Qemu instances, while loggi
 
 - python >= 3.12
 - pyyaml
-- [enligthen](https://github.com/Rockhopper-Technologies/enlighten) _(Optional)_ for a progress bar
+- [enlighten](https://github.com/Rockhopper-Technologies/enlighten) for the progress bar
 
 ## Demo
 
@@ -56,16 +56,14 @@ You can install Tortillas as a standalone CLI tool via [`uv`](https://docs.astra
 
 If you have `uv` installed, you can install `tortillas` directly from Git without manually cloning the repository or managing virtual environments:
 
-Install with progress bar support:
-
-```sh
-uv tool install "tortillas[fancy] @ git+https://github.com/PaideiaDilemma/Tortillas.git"
-```
-
-Standard install (without progress bar):
-
 ```sh
 uv tool install "git+https://github.com/PaideiaDilemma/Tortillas.git"
+```
+
+To update Tortillas to the newest version, run:
+
+```sh
+uv tool upgrade tortillas --reinstall
 ```
 
 ### Option 2: Classic `venv` & `pip`
@@ -75,8 +73,7 @@ git clone https://github.com/PaideiaDilemma/Tortillas
 cd Tortillas
 python -m venv venv              # Create a virtual environment
 source venv/bin/activate
-python -m pip install .\[fancy\] # Include progress bar dependency (recommended)
-python -m pip install .          # No progress bar
+python -m pip install .          # Install tortillas with all its dependencies
 ```
 
 ## Manual setup
@@ -353,7 +350,10 @@ The pattern for the config entry for `exit_codes` has to be changed as well:
 
 ### Supported fields in `tortillas_config.yml`:
 
-- `threads: int` - Number of tests to run in parallel
+- `threads: int` - Number of tests to run in parallel.
+  - `0` (recommended): auto. (dynamically calculated for best performance)
+  - `N > 0`: fixed worker count
+  - Negative values are rejected.
 - `bootup_timeout_secs: int` - Seconds until bootup timeout
 - `default_test_timeout_secs: int` - Seconds until test timeout (default)
 - `sc_tortillas_bootup: int` - A syscall number signaling bootup
@@ -369,7 +369,7 @@ The pattern for the config entry for `exit_codes` has to be changed as well:
     - `add_as_error` - Each match will be added to the error summary
     - `add_as_error_join` - Matches will be joined and added to the error summary as a code block.
     - `add_as_error_last` - Add the last occurrence of the pattern to the error_summary (Can be used to print the last pagefault)
-    - `retry` - Retry the test, if matched. (Only recommended for debugging shenanigans)
+    - `retry` - Retry the test, if matched. **Unsafe / legacy:** it can hide nondeterministic failures and is capped at 10 retries, after which the run is marked failed. (Only recommended for debugging shenanigans)
     - `exit_codes` - _Special:_ entry needs to parse exit codes.
     - `expect_stdout` - _Special:_ specifically for `tortillas_expect`, entry needs to parse stdout (`Syscall::write: (.*)` in base-sweb).
 
@@ -437,6 +437,8 @@ Using this approach has the following advantages:
 - Reliable detection of kernel panics (no more interrupts are coming)
 - Also works, when there are multiple processes (due to `fork`)
 
+Tortillas quickly stops stalled tests as PANIC/FAILED when there is no output or interrupts for a few seconds, catching kernel panics without reading logs unless expect_timeout is set.
+
 #### Why not use `sc_write` to detect bootup and `sc_exit` to detect test completion?
 
 This was the original solution. In fact, setting `sc_tortillas_bootup: 4` and `sc_tortillas_finished: 1` will probably work fine, until adding new features breaks it. That can occur, when `sc_write` is being called too far ahead of the shell being ready, or if multiple processes are involved.
@@ -446,7 +448,10 @@ This was the original solution. In fact, setting `sc_tortillas_bootup: 4` and `s
 1. Bootup sweb _(wait until the tortillas bootup syscall)_
 2. Create a qemu snapshot and do `savevm`
 3. Run all tests, by starting from the snapshot
-5. Wait for test completion _(wait until the tortillas finished syscall)_
+4. Wait for test completion _(wait until the tortillas finished syscall)_
+5. Wait until the finished syscall is visible in the debug log, then analyze the log
+   up to that marker. This guarantees that all test output (including exit codes)
+   was flushed before the result is evaluated.
 
 ## Troubleshooting
 

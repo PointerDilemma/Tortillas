@@ -1,4 +1,4 @@
-import subprocess
+import shutil
 from pathlib import Path
 
 import pytest
@@ -13,10 +13,9 @@ TEST_RUN_DIR = Path("/tmp/sweb/test")
 
 def _setup() -> None:
     assert IMAGE_PATH.exists()
-    if not TEST_RUN_DIR.is_dir():
-        TEST_RUN_DIR.mkdir()
-    else:
-        subprocess.run(f"rm {TEST_RUN_DIR}/*", shell=True)
+    if TEST_RUN_DIR.exists():
+        shutil.rmtree(TEST_RUN_DIR)
+    TEST_RUN_DIR.mkdir(parents=True)
 
 
 def test_waiting_for_bootup() -> None:

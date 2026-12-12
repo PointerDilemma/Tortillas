@@ -69,7 +69,7 @@ def main() -> None:
     )
 
     parser.add_argument(
-        "--no-progress", action="store_true", help="Turn of the progress bar"
+        "--no-progress", action="store_true", help="Turn off the progress bar"
     )
 
     parser.add_argument(

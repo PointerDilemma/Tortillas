@@ -19,7 +19,18 @@ from pathlib import Path
 from types import TracebackType
 from typing import NamedTuple, TextIO, Type
 
+from .constants import QEMU_SHUTDOWN_TIMEOUT_SECS
 from .utils import get_logger
+
+
+def _wait_for_qemu_exit(process: subprocess.Popen[bytes], logger: Logger) -> None:
+    """Wait for qemu to exit, killing it if it does not quit in time."""
+    try:
+        process.wait(timeout=QEMU_SHUTDOWN_TIMEOUT_SECS)
+    except subprocess.TimeoutExpired:
+        logger.warning("Qemu did not quit in time, killing it")
+        process.kill()
+        process.wait()
 
 
 class QemuInterface:
@@ -107,7 +118,7 @@ class QemuInterface:
 
         self.input.close()
 
-        self.process.wait()
+        _wait_for_qemu_exit(self.process, self.logger)
         if self.process.stdout:
             self.process.stdout.close()
 
@@ -274,6 +285,7 @@ class X86InterruptWatchdog:
         self._stop = threading.Event()
         self._eof = False
         self._closed = False
+        self._last_progress = time.monotonic()
 
     def start(self) -> None:
         """Start logging interrupts and streaming them into the watchdog."""
@@ -309,6 +321,9 @@ class X86InterruptWatchdog:
                 chunk = os.read(self._log_fd, 65536)
                 if not chunk:
                     break
+
+                with self._condition:
+                    self._last_progress = time.monotonic()
 
                 buffer += chunk
                 parts = buffer.split(b"\n")
@@ -355,8 +370,20 @@ class X86InterruptWatchdog:
             self._records.append(_InterruptRecord(self._sequence, vector, registers))
             self._condition.notify_all()
 
+    def _debug_log_size(self) -> int:
+        """Return the current size of the debug log, or 0 if it is missing."""
+        try:
+            return self.qemu_interface.log_file.stat().st_size
+        except OSError:
+            return 0
+
     def wait_until(
-        self, int_num: int, int_regs: dict[str, int], timeout: float
+        self,
+        int_num: int,
+        int_regs: dict[str, int],
+        timeout: float,
+        *,
+        stall_timeout: float | None = None,
     ) -> Status:
         """
         Block until we find an interrupt, that matches `int_num` and `int_regs`.
@@ -366,6 +393,8 @@ class X86InterruptWatchdog:
         last_seen = 0
 
         with self._condition:
+            debug_log_size = self._debug_log_size()
+
             while True:
                 for record in self._records:
                     if record.sequence <= last_seen:
@@ -383,11 +412,28 @@ class X86InterruptWatchdog:
                     self._records.clear()
                     return self.Status.STOPPED
 
-                remaining = deadline - time.monotonic()
+                now = time.monotonic()
+
+                current_debug_log_size = self._debug_log_size()
+                if current_debug_log_size != debug_log_size:
+                    debug_log_size = current_debug_log_size
+                    self._last_progress = now
+
+                remaining = deadline - now
                 if remaining <= 0:
                     self._records.clear()
                     self.logger.error(f"Timeout! {int_num}: {int_regs}")
                     return self.Status.TIMEOUT
+
+                if stall_timeout is not None:
+                    stall_remaining = self._last_progress + stall_timeout - now
+                    if stall_remaining <= 0:
+                        self._records.clear()
+                        self.logger.error(
+                            "Interrupts stopped for %.1fs... Panic?", stall_timeout
+                        )
+                        return self.Status.STOPPED
+                    remaining = min(remaining, stall_remaining)
 
                 self._condition.wait(remaining)
 

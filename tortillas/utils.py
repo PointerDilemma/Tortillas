@@ -3,9 +3,53 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+from collections.abc import Callable
+from typing import cast
 
-from .constants import LOG_LEVEL
+from .constants import (
+    AUTO_THREADS_CAP,
+    AUTO_THREADS_FLOOR,
+    AUTO_THREADS_PER_CPU,
+    LOG_LEVEL,
+)
+
+
+def available_cpu_count() -> int:
+    """
+    Return the number of CPUs available to this process.
+    """
+    sched_getaffinity = cast(
+        Callable[[int], set[int]] | None,
+        getattr(os, "sched_getaffinity", None),
+    )
+
+    if callable(sched_getaffinity):
+        try:
+            return max(1, len(sched_getaffinity(0)))
+        except Exception:
+            pass
+
+    try:
+        return max(1, os.cpu_count() or 1)
+    except Exception:
+        return 1
+
+
+def auto_thread_count(run_count: int) -> int:
+    """
+    Calculate the number of workers for auto thread mode.
+    """
+    if run_count <= 0:
+        return 0
+
+    cpu_limit = max(
+        AUTO_THREADS_FLOOR,
+        available_cpu_count() * AUTO_THREADS_PER_CPU,
+    )
+
+    return min(run_count, cpu_limit, AUTO_THREADS_CAP)
 
 
 def get_logger(name: str, prefix: bool = False) -> logging.Logger:

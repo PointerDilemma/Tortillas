@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from pathlib import Path
 from typing import cast
 
 from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
@@ -9,6 +10,7 @@ from tortillas.qemu_interface import QemuInterface, X86InterruptWatchdog
 class _FakeQemu:
     def __init__(self) -> None:
         self.logger = logging.getLogger("test interrupt watchdog")
+        self.log_file = Path(os.devnull)
         self.alive = True
 
     def is_alive(self) -> bool:
@@ -131,3 +133,45 @@ def test_interrupt_number_is_matched_exactly() -> None:
         assert status == X86InterruptWatchdog.Status.TIMEOUT
     finally:
         _close(watchdog, write_fd)
+
+
+def test_matching_interrupt_beats_stall_detection() -> None:
+    watchdog, write_fd = _watchdog()
+    try:
+        os.write(
+            write_fd,
+            b"     0: v=80\nRAX=0000000000000539 RBX=0000000000000000\n"
+            b"EFER=0000000000000000\n",
+        )
+        time.sleep(0.05)
+
+        status = watchdog.wait_until(
+            int_num=0x80,
+            int_regs={"RAX": 0x539},
+            timeout=0.2,
+            stall_timeout=0.1,
+        )
+
+        assert status == X86InterruptWatchdog.Status.OK
+    finally:
+        _close(watchdog, write_fd)
+
+
+def test_stall_detection_aborts_before_timeout() -> None:
+    watchdog, write_fd = _watchdog()
+
+    start = time.monotonic()
+    try:
+        status = watchdog.wait_until(
+            int_num=0x80,
+            int_regs={"RAX": 1338},
+            timeout=5.0,
+            stall_timeout=0.1,
+        )
+    finally:
+        _close(watchdog, write_fd)
+
+    elapsed = time.monotonic() - start
+
+    assert status == X86InterruptWatchdog.Status.STOPPED
+    assert elapsed < 5.0
