@@ -1,14 +1,27 @@
+import threading
 from pathlib import Path
 
 import pytest
 
 from tortillas.log_analyzer import TestStatus
 from tortillas.progress_bar import ProgressBar
-from tortillas.test_runner import TestRunner
+from tortillas.test_runner import (
+    TestRunner,
+    _completion_marker_pattern,
+    _wait_for_completion_marker,
+)
 from tortillas.test_specification import TestSpec
 from tortillas.tortillas_config import TortillasConfig
 
 TEST_SPEC_PATH = Path("./tests/assets/test_spec.txt")
+COMPLETION_MARKER = _completion_marker_pattern(1338)
+
+
+def _completion_marker_line() -> bytes:
+    return (
+        b"\x1b[1;34m[SYSCALL    ]\x1b[0;39m"
+        b"Syscall 1338 called with arguments 0(=0x0) 0(=0x0)\n"
+    )
 
 
 def _config() -> TortillasConfig:
@@ -135,3 +148,36 @@ def test_resolve_rejects_invalid_threads(threads: int) -> None:
 
     with pytest.raises(ValueError):
         runner._resolve_thread_count()
+
+
+def test_completion_marker_found_after_late_write(tmp_path: Path) -> None:
+    log_path = tmp_path / "out.log"
+    marker = _completion_marker_line()
+    split = len(marker) // 2
+    log_path.write_bytes(b"test output\n" + marker[:split])
+
+    def finish_write() -> None:
+        with log_path.open("ab") as log_file:
+            log_file.write(marker[split:])
+
+    timer = threading.Timer(0.05, finish_write)
+    timer.start()
+    try:
+        found = _wait_for_completion_marker(
+            log_path, COMPLETION_MARKER, 0, timeout=2.0, poll_interval=0.005
+        )
+    finally:
+        timer.join()
+
+    assert found
+
+
+def test_completion_marker_wait_is_bounded_without_marker(tmp_path: Path) -> None:
+    log_path = tmp_path / "out.log"
+    log_path.write_bytes(b"no completion marker here\n")
+
+    found = _wait_for_completion_marker(
+        log_path, COMPLETION_MARKER, 0, timeout=0.05, poll_interval=0.01
+    )
+
+    assert not found
