@@ -27,7 +27,7 @@ from .constants import (
 from .log_analyzer import LogAnalyzer, TestResult, TestStatus
 from .log_parser import LogParser
 from .progress_bar import ProgressBar
-from .qemu_interface import InterruptWatchdog, QemuInterface
+from .qemu_interface import QemuInterface, X86InterruptWatchdog
 from .test_specification import TestSpec
 from .tortillas_config import TortillasConfig
 from .utils import auto_thread_count, escape_ansi, get_logger
@@ -59,7 +59,7 @@ class TestRun:
         tmp_dir_name = "run-" + repr(self).lower().replace(" ", "-")
         self.tmp_dir = TEST_RUN_DIR / tmp_dir_name
 
-    def analyze(self, ir_watchdog_status: InterruptWatchdog.Status) -> None:
+    def analyze(self, ir_watchdog_status: X86InterruptWatchdog.Status) -> None:
         """
         Call this to parse and analyze the logfile of this test run.
         """
@@ -574,8 +574,8 @@ def _create_snapshot(architecture: str, label: str, config: TortillasConfig) -> 
         )
 
         if status in (
-            InterruptWatchdog.Status.TIMEOUT,
-            InterruptWatchdog.Status.STOPPED,
+            X86InterruptWatchdog.Status.TIMEOUT,
+            X86InterruptWatchdog.Status.STOPPED,
         ):
             log.info("Boot attempt failed, dumping logfile!")
             bootup_error = True
@@ -629,7 +629,7 @@ def _run_test(test: TestRun, architecture: str, config: TortillasConfig) -> None
 
     log.debug(f"Starting qemu snapshot {QEMU_VMSTATE_TAG} (arch={architecture})")
 
-    status: InterruptWatchdog.Status
+    status: X86InterruptWatchdog.Status
 
     with QemuInterface(
         tmp_dir=tmp_dir,
@@ -668,11 +668,11 @@ def _run_test(test: TestRun, architecture: str, config: TortillasConfig) -> None
             stall_timeout=stall_timeout,
         )
 
-        if status is InterruptWatchdog.Status.STOPPED and test.wait_for_completion(
+        if status is X86InterruptWatchdog.Status.STOPPED and test.wait_for_completion(
             start_offset, 0.0
         ):
             log.info("Stopped but treating the run as completed")
-            status = InterruptWatchdog.Status.OK
+            status = X86InterruptWatchdog.Status.OK
 
         log_synchronized = True
         if status == qemu.interrupt_watchdog.Status.OK:
@@ -694,7 +694,7 @@ def _run_test(test: TestRun, architecture: str, config: TortillasConfig) -> None
 
         # exit the shell, so files are written to the qcow2 image
         # skip it when already stopped (panic or dead qemu).
-        if status is not InterruptWatchdog.Status.STOPPED:
+        if status is not X86InterruptWatchdog.Status.STOPPED:
             qemu.sweb_input("exit\n")
 
     test.set_qemu(None)

@@ -2,7 +2,7 @@ from pathlib import Path
 
 from tortillas.log_analyzer import LogAnalyzer, TestStatus
 from tortillas.log_parser import LogParser
-from tortillas.qemu_interface import InterruptWatchdog
+from tortillas.qemu_interface import X86InterruptWatchdog
 from tortillas.test_specification import TestSpec
 from tortillas.tortillas_config import AnalyzeConfigEntry
 
@@ -33,7 +33,7 @@ def test_analyze_add_as_error() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     assert result.errors
     assert result.status == TestStatus.PANIC
@@ -48,7 +48,7 @@ def test_analyze_exit_codes() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     assert result.errors == [
         "Unexpected exit code 1",
@@ -71,7 +71,7 @@ def test_expect_stdout() -> None:
 
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
-    result = analyzer.analyze(log_data, InterruptWatchdog.Status.OK)
+    result = analyzer.analyze(log_data, X86InterruptWatchdog.Status.OK)
 
     # test_result.errors:
     # 1x Expected output: B
@@ -84,7 +84,7 @@ def test_expect_stdout() -> None:
 def test_stopped_guest_fails() -> None:
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[])
 
-    result = analyzer.analyze({}, InterruptWatchdog.Status.STOPPED)
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.STOPPED)
 
     assert result.status == TestStatus.FAILED
     assert any("no more interrupts" in error for error in result.errors)
@@ -95,7 +95,7 @@ def test_stopped_guest_fails_even_if_timeout_is_expected() -> None:
     spec.expect_timeout = True
     analyzer = LogAnalyzer(test_spec=spec, config=[])
 
-    result = analyzer.analyze({}, InterruptWatchdog.Status.STOPPED)
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.STOPPED)
 
     assert result.status == TestStatus.FAILED
 
@@ -105,7 +105,7 @@ def test_expected_timeout_passes() -> None:
     spec.expect_timeout = True
     analyzer = LogAnalyzer(test_spec=spec, config=[])
 
-    result = analyzer.analyze({}, InterruptWatchdog.Status.TIMEOUT)
+    result = analyzer.analyze({}, X86InterruptWatchdog.Status.TIMEOUT)
 
     assert result.status == TestStatus.SUCCESS
 
@@ -121,7 +121,7 @@ def test_panic_status_overrides_stopped_guest() -> None:
     analyzer = LogAnalyzer(test_spec=_get_test_spec(), config=[config_entry])
 
     result = analyzer.analyze(
-        {"panic": ["Assertion false failed"]}, InterruptWatchdog.Status.STOPPED
+        {"panic": ["Assertion false failed"]}, X86InterruptWatchdog.Status.STOPPED
     )
 
     assert result.status == TestStatus.PANIC

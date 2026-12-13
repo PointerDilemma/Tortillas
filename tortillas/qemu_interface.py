@@ -6,14 +6,18 @@ qemu process.
 from __future__ import annotations
 
 import os
+import re
+import select
 import shlex
 import subprocess
+import threading
 import time
+from collections import deque
 from enum import Enum
 from logging import Logger
 from pathlib import Path
 from types import TracebackType
-from typing import TextIO, Type
+from typing import NamedTuple, TextIO, Type
 
 from .constants import QEMU_SHUTDOWN_TIMEOUT_SECS
 from .utils import get_logger
@@ -54,9 +58,12 @@ class QemuInterface:
         self.vmstate = vmstate
         self.interrupts = interrupts
 
-        self.interrupt_watchdog: InterruptWatchdog
+        self.interrupt_watchdog: X86InterruptWatchdog
         self.process: subprocess.Popen[bytes]
         self.input: TextIO
+
+        self._interrupt_log_read_fd: int | None = None
+        self._interrupt_log_write_fd: int | None = None
 
     @property
     def fifos(self) -> Path:
@@ -68,21 +75,14 @@ class QemuInterface:
         """Log file path."""
         return self.tmp_dir / "out.log"
 
-    @property
-    def int_log_file(self) -> Path:
-        """Interrupt log file path."""
-        return self.tmp_dir / "int.log"
-
     def __enter__(self) -> QemuInterface:
         self.logger.debug("Creating pipes for qemu IO")
 
-        # subprocess.run(['mkfifo', '-m', 'a=rw', f'{self.fifos}.in'],
-        #               check=True)
-        # subprocess.run(['mkfifo', '-m', 'a=rw', f'{self.fifos}.out'],
-        #               check=True)
-
         os.mkfifo(self.fifos.with_suffix(".in"))
         os.mkfifo(self.fifos.with_suffix(".out"))
+
+        if self.interrupts:
+            self._interrupt_log_read_fd, self._interrupt_log_write_fd = os.pipe()
 
         self.logger.debug(f"Starting qemu (arch={self.arch})")
 
@@ -90,7 +90,15 @@ class QemuInterface:
         self.input = self.fifos.with_suffix(".in").open("w")  # noqa: SIM115
 
         if self.interrupts:
-            self.interrupt_watchdog = InterruptWatchdog(self)
+            assert self._interrupt_log_read_fd is not None
+            assert self._interrupt_log_write_fd is not None
+
+            os.close(self._interrupt_log_write_fd)
+            self._interrupt_log_write_fd = None
+
+            self.interrupt_watchdog = X86InterruptWatchdog(
+                self, self._interrupt_log_read_fd
+            )
             self.interrupt_watchdog.start()
 
         return self
@@ -123,13 +131,21 @@ class QemuInterface:
             )
 
     def _popen_qemu(self) -> subprocess.Popen[bytes]:
+        pass_fds: tuple[int, ...] = ()
+        log_destination = ""
+
+        if self.interrupts:
+            assert self._interrupt_log_write_fd is not None
+            pass_fds = (self._interrupt_log_write_fd,)
+            log_destination = f"-D /dev/fd/{self._interrupt_log_write_fd} "
+
         if self.arch in ("x86_64", "x86/64"):
             cmd = (
                 f"qemu-system-x86_64 -m 8M -cpu qemu64 -accel tcg -no-reboot "
                 f"-drive file={self.qcow2_path},index=0,media=disk,format=qcow2 "
                 f"-debugcon file:{self.log_file} "
                 f"-monitor pipe:{self.fifos} "
-                f"-D {self.int_log_file} "
+                f"{log_destination}"
                 "-nographic -display none -serial /dev/null"
             )
 
@@ -139,7 +155,7 @@ class QemuInterface:
                 f"-drive file={self.qcow2_path},index=0,media=disk,format=qcow2 "
                 f"-debugcon file:{self.log_file} "
                 f"-monitor pipe:{self.fifos} "
-                f"-D {self.int_log_file} "
+                f"{log_destination}"
                 "-nographic -display none -serial /dev/null"
             )
 
@@ -156,6 +172,7 @@ class QemuInterface:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
+            pass_fds=pass_fds,
         )
 
     def is_alive(self) -> bool:
@@ -210,18 +227,40 @@ class QemuInterface:
             self.monitor_command(command)
 
 
-class InterruptWatchdog:
+class _InterruptRecord(NamedTuple):
+    sequence: int
+    vector: int
+    registers: dict[str, int]
+
+
+class X86InterruptWatchdog:
     """
     Use qemu interrupt logging, to wait for specific events and
     detect kernel panics.
 
-    This class parses the output of the qemu monitor "log int" command.
-    One can wait for an interrupt, by passing an interrupt number and
-    a set of registers to the `wait_until` member function.
+    The monitor "log int" output is streamed through a pipe into a reader
+    thread, which parses complete interrupt records as they arrive.
+    `wait_until` blocks on a condition variable instead of polling a file.
+
+    This only works on x86: the parser relies on x86's `log int` record
+    layout, which includes a full register dump terminated by `EFER`.
+    Other architectures do not emit an equivalent register dump here.
+
+    One can wait for an interrupt by passing an interrupt number and a set
+    of registers to `wait_until`. If the qemu process dies, the pipe reaches
+    EOF and the wait terminates with `Status.STOPPED`.
 
     Note, that interrupt logs contain some interesting metadata, that one
     could collect in here.
     """
+
+    #: Retain a short backlog for interrupts that arrive just before a wait.
+    _MAX_BACKLOG = 2048
+
+    _RECORD_START = re.compile(r"^\s*\d+:\s+v=([0-9a-fA-F]+)\b")
+    _REGISTER_LINE = re.compile(r"^[A-Z][A-Z0-9]*\s*=")
+    # qemu's x86 CPU dump ends with EFER, so the record is complete here.
+    _RECORD_END = re.compile(r"^EFER\s*=")
 
     class Status(Enum):
         """Status of the interrupt watchdog."""
@@ -230,29 +269,106 @@ class InterruptWatchdog:
         TIMEOUT = 2
         STOPPED = 3
 
-    def __init__(self, qemu_interface: QemuInterface):
+    def __init__(self, qemu_interface: QemuInterface, log_fd: int):
         self.logger = qemu_interface.logger
-        self.interrupt_logfile = qemu_interface.int_log_file
-
         self.qemu_interface = qemu_interface
 
-        self.sleep_time = 0.5
-        self.file_pos = 0
+        self._log_fd = log_fd
+        self._records: deque[_InterruptRecord] = deque(maxlen=self._MAX_BACKLOG)
+        self._sequence = 0
+        self._condition = threading.Condition()
+
+        self._current_vector: int | None = None
+        self._current_registers: dict[str, int] = {}
+
+        self._reader: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._eof = False
+        self._closed = False
+        self._last_progress = time.monotonic()
 
     def start(self) -> None:
-        """Start logging interrupts."""
-        self.clean()
+        """Start logging interrupts and streaming them into the watchdog."""
+        if self._reader is not None:
+            return
+
+        self._reader = threading.Thread(
+            target=self._read_loop, name="x86-interrupt-watchdog", daemon=True
+        )
+        self._reader.start()
         self.qemu_interface.monitor_command("log int\n")
 
-    def clean(self) -> None:
-        """Clear/Touch the interrupt logfile."""
-        with self.interrupt_logfile.open("w"):
-            pass  # touch int.log
-
     def stop(self) -> None:
-        """Stop logging interrupts and remove the logfile."""
+        """Stop logging interrupts and tear down the reader thread."""
+        if self._closed:
+            return
+        self._closed = True
+
         self.qemu_interface.monitor_command("log none\n")
-        os.remove(self.interrupt_logfile)
+        self._stop.set()
+        if self._reader is not None:
+            self._reader.join()
+        os.close(self._log_fd)
+
+    def _read_loop(self) -> None:
+        buffer = b""
+        try:
+            while not self._stop.is_set():
+                readable, _, _ = select.select([self._log_fd], [], [], 0.1)
+                if not readable:
+                    continue
+
+                chunk = os.read(self._log_fd, 65536)
+                if not chunk:
+                    break
+
+                with self._condition:
+                    self._last_progress = time.monotonic()
+
+                buffer += chunk
+                parts = buffer.split(b"\n")
+                buffer = parts.pop()
+                for raw_line in parts:
+                    self._consume_line(raw_line.decode("utf-8", "replace").rstrip("\r"))
+        except OSError:
+            if not self._stop.is_set():
+                self.logger.exception("Failed to read qemu interrupt log")
+        finally:
+            with self._condition:
+                self._eof = True
+                self._condition.notify_all()
+
+    def _consume_line(self, line: str) -> None:
+        start = self._RECORD_START.match(line)
+        if start:
+            self._finish_record()
+            self._current_vector = int(start.group(1), 16)
+            self._current_registers = {}
+            return
+
+        if self._current_vector is None:
+            return
+
+        if self._REGISTER_LINE.match(line):
+            self._current_registers.update(self.parse_interrupt(line))
+            if self._RECORD_END.match(line):
+                self._finish_record()
+        else:
+            self._finish_record()
+
+    def _finish_record(self) -> None:
+        vector = self._current_vector
+        if vector is None:
+            return
+
+        registers = self._current_registers
+        self._current_vector = None
+        self._current_registers = {}
+
+        with self._condition:
+            self._sequence += 1
+            self._records.append(_InterruptRecord(self._sequence, vector, registers))
+            self._condition.notify_all()
 
     def _debug_log_size(self) -> int:
         """Return the current size of the debug log, or 0 if it is missing."""
@@ -270,58 +386,56 @@ class InterruptWatchdog:
         stall_timeout: float | None = None,
     ) -> Status:
         """
-        Loop until we find an interrupt, that matches `int_num` and `int_regs`.
+        Block until we find an interrupt, that matches `int_num` and `int_regs`.
         If `int_regs` is empty it will match the first interrupt with `int_num`.
         """
-        max_iterations = int(timeout / self.sleep_time)
+        deadline = time.monotonic() + timeout
+        last_seen = 0
 
-        last_progress = time.monotonic()
-        debug_log_size = self._debug_log_size()
+        with self._condition:
+            debug_log_size = self._debug_log_size()
 
-        for _ in range(max_iterations):
-            time.sleep(self.sleep_time)
+            while True:
+                for record in self._records:
+                    if record.sequence <= last_seen:
+                        continue
+                    if record.vector == int_num and self.match_registers(
+                        int_regs, record.registers
+                    ):
+                        self._records.clear()
+                        return self.Status.OK
 
-            try:
-                if self.file_pos > self.interrupt_logfile.stat().st_size:
-                    self.file_pos = 0
-            except OSError:
-                self.file_pos = 0
+                if self._records:
+                    last_seen = self._records[-1].sequence
 
-            previous_position = self.file_pos
+                if self._eof:
+                    self._records.clear()
+                    return self.Status.STOPPED
 
-            with self.interrupt_logfile.open("r") as logfile:
-                logfile.seek(self.file_pos)
-                lines = logfile.readlines()
-                interrupt = self.search_interrupt(int_num, int_regs, lines)
-                if interrupt:
-                    return self.Status.OK
-                self.file_pos = logfile.tell()
+                now = time.monotonic()
 
-            made_progress = self.file_pos != previous_position
+                current_debug_log_size = self._debug_log_size()
+                if current_debug_log_size != debug_log_size:
+                    debug_log_size = current_debug_log_size
+                    self._last_progress = now
 
-            current_debug_log_size = self._debug_log_size()
-            if current_debug_log_size != debug_log_size:
-                debug_log_size = current_debug_log_size
-                made_progress = True
+                remaining = deadline - now
+                if remaining <= 0:
+                    self._records.clear()
+                    self.logger.error(f"Timeout! {int_num}: {int_regs}")
+                    return self.Status.TIMEOUT
 
-            if made_progress:
-                last_progress = time.monotonic()
-            elif (
-                stall_timeout is not None
-                and time.monotonic() - last_progress >= stall_timeout
-            ):
-                self.logger.error(
-                    "Interrupts stopped for %.1fs... Panic?",
-                    stall_timeout,
-                )
-                return self.Status.STOPPED
+                if stall_timeout is not None:
+                    stall_remaining = self._last_progress + stall_timeout - now
+                    if stall_remaining <= 0:
+                        self._records.clear()
+                        self.logger.error(
+                            "Interrupts stopped for %.1fs... Panic?", stall_timeout
+                        )
+                        return self.Status.STOPPED
+                    remaining = min(remaining, stall_remaining)
 
-            if not self.qemu_interface.is_alive():
-                return self.Status.STOPPED
-
-        self.logger.error(f"Timeout! {int_num}: {int_regs}")
-
-        return self.Status.TIMEOUT
+                self._condition.wait(remaining)
 
     @staticmethod
     def parse_interrupt(interrupt: str) -> dict[str, int]:
@@ -366,35 +480,3 @@ class InterruptWatchdog:
             if search_regs[reg] != val:
                 return False
         return True
-
-    @staticmethod
-    def search_interrupt(
-        int_num: int, search_regs: dict[str, int], lines: list[str]
-    ) -> dict[str, int] | None:
-        """Search for a specific interrupt in `lines`."""
-        for index, line in enumerate(lines):
-            if f"v={int_num}" not in line:
-                continue
-
-            # A block is usually 20 lines long.
-            # If that is not the case,
-            # we search for the next interrupt in a range from 1-30
-            block_size = 0
-            for block_size in [21] + list(range(1, 30)):
-                if (
-                    index + block_size + 1 >= len(lines)
-                    or "v=" in lines[index + block_size]
-                ):
-                    break
-
-            interrupt = "".join(
-                (
-                    line.strip("\n") + " "
-                    for line in lines[index + 1 : index + block_size]
-                )
-            )
-
-            registers = InterruptWatchdog.parse_interrupt(interrupt)
-            if InterruptWatchdog.match_registers(search_regs, registers):
-                return registers
-        return None

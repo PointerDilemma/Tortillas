@@ -18,7 +18,7 @@ TEST_FOLDER_PATH = "userspace/tests"
 QEMU_VMSTATE_TAG = "tortillas"
 
 TORTILLAS_EXPECT_PREFIX = "TORTILLAS EXPECT: "
-INT_SYSCALL = 80
+INT_SYSCALL = 0x80
 
 # How long to wait for the test-completion marker to show up in the debug log.
 # Keep this timeout big enough otherwise there might not be enough time to
